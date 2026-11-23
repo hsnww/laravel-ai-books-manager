@@ -36,9 +36,9 @@ class SetLocale
             $locale = $request->getPreferredLanguage(['ar', 'en']);
         }
         
-        // 4. اللغة الافتراضية
+        // 4. اللغة الافتراضية للموقع (APP_LOCALE)
         if (!$locale || !LanguageHelper::isValidLanguage($locale)) {
-            $locale = 'en';
+            $locale = LanguageHelper::isValidLanguage(config('app.locale')) ? config('app.locale') : 'en';
         }
         
         // تعيين اللغة

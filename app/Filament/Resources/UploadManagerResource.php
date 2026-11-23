@@ -11,8 +11,8 @@ use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Tables\Actions\Action;
 use Filament\Notifications\Notification;
-use App\Services\BookProcessor;
-use App\Services\PdfTextExtractor;
+use App\Models\Book;
+use App\Models\BookInfo;
 use Illuminate\Support\Facades\Storage;
 
 class UploadManagerResource extends Resource
@@ -48,9 +48,10 @@ class UploadManagerResource extends Resource
     }
 
     // إعدادات مخصصة لرفع الملفات
+    /** بالكيلوبايت، من config/uploads.php (نفس حد Livewire) */
     protected static function getUploadMaxFileSize(): int
     {
-        return 50 * 1024; // 50MB in KB
+        return config('uploads.pdf_max_mb') * 1024;
     }
 
     protected static function getUploadAcceptedFileTypes(): array
@@ -66,7 +67,7 @@ class UploadManagerResource extends Resource
                 'required',
                 'file',
                 'mimes:pdf',
-                'max:' . (50 * 1024), // 50MB in KB
+                'max:' . static::getUploadMaxFileSize(),
             ],
         ];
     }
@@ -132,37 +133,53 @@ class UploadManagerResource extends Resource
                 Tables\Actions\ViewAction::make(),
                 Tables\Actions\EditAction::make(),
                 
-                // إجراء استخراج النصوص
-                Action::make('extract_text')
-                    ->label(__('Extract Texts'))
-                    ->icon('heroicon-o-document-text')
+                // معالجة PDF: ينشئ سجل الكتاب (أول مرة) ثم ينتقل إلى صفحة التقسيم واختيار محرك القراءة
+                // (بدل "استخراج النصوص" القديم الذي كان يقرأ الكتاب كله دفعة واحدة بالقارئ المجاني)
+                Action::make('process_pdf')
+                    ->label(__('Process PDF'))
+                    ->icon('heroicon-o-scissors')
                     ->color('success')
                     ->visible(fn (FileManager $record) => $record->type === 'pdf')
-                    ->action(function (FileManager $record) {
-                        try {
-                            $pdfExtractor = new PdfTextExtractor();
-                            $processor = new BookProcessor($pdfExtractor);
-                            $result = $processor->processBook($record);
-                            
-                            if ($result['success']) {
-                                Notification::make()
-                                    ->title(__('Text extraction completed successfully'))
-                                    ->success()
-                                    ->send();
-                            } else {
-                                Notification::make()
-                                    ->title(__('Failed to extract texts'))
-                                    ->body($result['error'])
-                                    ->danger()
-                                    ->send();
-                            }
-                        } catch (\Exception $e) {
-                            Notification::make()
-                                ->title(__('Text extraction error'))
-                                ->body($e->getMessage())
-                                ->danger()
-                                ->send();
+                    // نافذة بيانات الكتاب تظهر فقط إن لم يكن للكتاب سجل بعد
+                    ->modalHidden(fn (FileManager $record) => Book::where('book_identify', self::bookIdentify($record))->exists())
+                    ->modalHeading(__('Book details'))
+                    ->modalDescription(__('These details appear on the book page. You can change them later.'))
+                    ->modalSubmitActionLabel(__('Continue to PDF processing'))
+                    ->fillForm(fn (FileManager $record) => [
+                        'title' => self::titleFromFileName($record->name),
+                        'language' => 'ar',
+                    ])
+                    ->form([
+                        Forms\Components\TextInput::make('title')
+                            ->label(__('Book title'))
+                            ->required()
+                            ->maxLength(500),
+                        Forms\Components\TextInput::make('author')
+                            ->label(__('Author'))
+                            ->maxLength(500),
+                        Forms\Components\Select::make('language')
+                            ->label(__('Book language'))
+                            ->options(['ar' => 'العربية', 'en' => 'English'])
+                            ->required(),
+                    ])
+                    ->action(function (FileManager $record, array $data, $livewire) {
+                        $identify = self::bookIdentify($record);
+
+                        $book = Book::firstOrCreate(
+                            ['book_identify' => $identify],
+                            ['user_id' => auth()->id(), 'book_language' => $data['language'] ?? 'ar']
+                        );
+
+                        if (! empty($data['title']) && ! $book->bookInfos()->exists()) {
+                            BookInfo::create([
+                                'book_id' => $book->id,
+                                'title' => trim($data['title']),
+                                'author' => trim($data['author'] ?? ''),
+                                'language' => ($data['language'] ?? 'ar') === 'en' ? 'English' : 'Arabic',
+                            ]);
                         }
+
+                        $livewire->redirect(route('book-split.show', $identify));
                     }),
                 
                 // إجراء عرض PDF
@@ -272,5 +289,22 @@ class UploadManagerResource extends Resource
             'index' => Pages\ListUploadManagers::route('/'),
             'create' => Pages\CreateUploadManager::route('/create'),
         ];
+    }
+
+    /** معرّف الكتاب = اسم ملف PDF المرفوع: uploads/book3117_2026….pdf ← book3117_2026… */
+    public static function bookIdentify(FileManager $record): string
+    {
+        return pathinfo($record->path, PATHINFO_FILENAME);
+    }
+
+    /** عنوان مبدئي من اسم الملف الأصلي: "2017-klelah_dimnah.pdf" ← "2017 klelah dimnah" */
+    public static function titleFromFileName(?string $name): string
+    {
+        $title = preg_replace('/\.pdf$/i', '', (string) $name);
+        $title = preg_replace('/\s*\(.*?\)\s*/u', ' ', $title);      // "(arab-books.com)" و "(1)"
+        $title = preg_replace('/[_\-]+/u', ' ', $title);
+        $title = preg_replace('/\bPDF\b/i', '', $title);
+
+        return trim(preg_replace('/\s+/u', ' ', $title));
     }
 } 

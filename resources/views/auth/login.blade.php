@@ -31,10 +31,10 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between items-center py-4">
                 <div class="flex items-center">
-                    <a href="{{ route('home') }}" class="mr-4 p-2 rounded-full bg-blue-100 hover:bg-blue-200 transition duration-200">
+                    <a href="{{ route('home') }}" class="me-4 p-2 rounded-full bg-blue-100 hover:bg-blue-200 transition duration-200">
                         <i class="fas fa-arrow-left text-blue-600"></i>
                     </a>
-                    <i class="fas fa-brain text-blue-600 text-2xl mr-3"></i>
+                    <i class="fas fa-brain text-blue-600 text-2xl me-3"></i>
                     <div>
                         <h1 class="text-2xl font-bold text-gray-900">
                             {{ __('AI Books Manager') }}
@@ -45,10 +45,7 @@
                 <div class="flex items-center space-x-4 rtl:space-x-reverse">
                     <!-- Language Switcher -->
                     <div class="relative">
-                        <select id="language-switcher" class="bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            <option value="ar" {{ app()->getLocale() == 'ar' ? 'selected' : '' }}>العربية</option>
-                            <option value="en" {{ app()->getLocale() == 'en' ? 'selected' : '' }}>English</option>
-                        </select>
+                        <x-language-switcher />
                     </div>
                 </div>
             </div>
@@ -75,7 +72,7 @@
                 @if (session('status'))
                     <div class="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg">
                         <div class="flex">
-                            <i class="fas fa-check-circle text-green-600 mt-1 mr-3"></i>
+                            <i class="fas fa-check-circle text-green-600 mt-1 me-3"></i>
                             <div class="text-green-800">{{ session('status') }}</div>
                         </div>
                     </div>
@@ -143,7 +140,7 @@
                                 name="remember"
                                 class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
                             />
-                            <label for="remember_me" class="ml-2 block text-sm text-gray-700">
+                            <label for="remember_me" class="ms-2 block text-sm text-gray-700">
                                 {{ __('Remember me') }}
                             </label>
                         </div>
@@ -161,7 +158,7 @@
                             type="submit" 
                             class="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition duration-200"
                         >
-                            <i class="fas fa-sign-in-alt mr-2"></i>
+                            <i class="fas fa-sign-in-alt me-2"></i>
                             {{ __('Sign In') }}
                         </button>
                     </div>
@@ -181,13 +178,7 @@
     </main>
 
     <!-- Footer -->
-    <footer class="bg-white border-t border-gray-200 mt-12">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <div class="text-center text-gray-600">
-                <p>&copy; {{ date('Y') }} {{ __('AI Books Manager') }}. {{ __('All rights reserved.') }}</p>
-            </div>
-        </div>
-    </footer>
+    <x-site-footer />
 
     <script>
         // Language switcher

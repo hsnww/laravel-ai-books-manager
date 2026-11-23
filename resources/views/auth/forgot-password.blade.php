@@ -31,10 +31,10 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between items-center py-4">
                 <div class="flex items-center">
-                    <a href="{{ route('home') }}" class="mr-4 p-2 rounded-full bg-blue-100 hover:bg-blue-200 transition duration-200">
+                    <a href="{{ route('home') }}" class="me-4 p-2 rounded-full bg-blue-100 hover:bg-blue-200 transition duration-200">
                         <i class="fas fa-arrow-left text-blue-600"></i>
                     </a>
-                    <i class="fas fa-brain text-blue-600 text-2xl mr-3"></i>
+                    <i class="fas fa-brain text-blue-600 text-2xl me-3"></i>
                     <div>
                         <h1 class="text-2xl font-bold text-gray-900">
                             {{ __('AI Books Manager') }}
@@ -45,10 +45,7 @@
                 <div class="flex items-center space-x-4 rtl:space-x-reverse">
                     <!-- Language Switcher -->
                     <div class="relative">
-                        <select id="language-switcher" class="bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            <option value="ar" {{ app()->getLocale() == 'ar' ? 'selected' : '' }}>العربية</option>
-                            <option value="en" {{ app()->getLocale() == 'en' ? 'selected' : '' }}>English</option>
-                        </select>
+                        <x-language-switcher />
                     </div>
                 </div>
             </div>
@@ -75,13 +72,14 @@
                 @if (session('status'))
                     <div class="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg">
                         <div class="flex">
-                            <i class="fas fa-check-circle text-green-600 mt-1 mr-3"></i>
+                            <i class="fas fa-check-circle text-green-600 mt-1 me-3"></i>
                             <div class="text-green-800">{{ session('status') }}</div>
                         </div>
                     </div>
                 @endif
 
-                <form method="POST" action="{{ route('password.email') }}" class="space-y-6">
+                <form method="POST" action="{{ route('password.email') }}" class="space-y-6"
+                      onsubmit="const b = this.querySelector('button[type=submit]'); if (b.disabled) return false; b.disabled = true; b.classList.add('opacity-60', 'cursor-not-allowed');">
                     @csrf
 
                     <!-- Email Address -->
@@ -115,7 +113,7 @@
                             type="submit" 
                             class="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-orange-600 hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 transition duration-200"
                         >
-                            <i class="fas fa-paper-plane mr-2"></i>
+                            <i class="fas fa-paper-plane me-2"></i>
                             {{ __('Email Password Reset Link') }}
                         </button>
                     </div>
@@ -123,7 +121,7 @@
                     <!-- Back to Login -->
                     <div class="text-center">
                         <a href="{{ route('login') }}" class="text-sm text-blue-600 hover:text-blue-500">
-                            <i class="fas fa-arrow-left mr-1"></i>
+                            <i class="fas fa-arrow-left me-1"></i>
                             {{ __('Back to login') }}
                         </a>
                     </div>
@@ -133,13 +131,7 @@
     </main>
 
     <!-- Footer -->
-    <footer class="bg-white border-t border-gray-200 mt-12">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <div class="text-center text-gray-600">
-                <p>&copy; {{ date('Y') }} {{ __('AI Books Manager') }}. {{ __('All rights reserved.') }}</p>
-            </div>
-        </div>
-    </footer>
+    <x-site-footer />
 
     <script>
         // Language switcher

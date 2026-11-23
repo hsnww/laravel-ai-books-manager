@@ -31,7 +31,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between items-center py-4">
                 <div class="flex items-center">
-                    <i class="fas fa-brain text-blue-600 text-2xl mr-3"></i>
+                    <i class="fas fa-brain text-blue-600 text-2xl me-3"></i>
                     <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
                         {{ __('AI Books Manager') }}
                     </h1>
@@ -40,10 +40,7 @@
                 <div class="flex items-center space-x-4 rtl:space-x-reverse">
                     <!-- Language Switcher -->
                     <div class="relative">
-                        <select id="language-switcher" class="bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            <option value="ar" {{ \App\Helpers\LanguageHelper::getCurrentLanguage() == 'ar' ? 'selected' : '' }}>العربية</option>
-                            <option value="en" {{ \App\Helpers\LanguageHelper::getCurrentLanguage() == 'en' ? 'selected' : '' }}>English</option>
-                        </select>
+                        <x-language-switcher />
                     </div>
                     
                     <!-- Navigation -->
@@ -51,19 +48,19 @@
                         <nav class="flex items-center space-x-4 rtl:space-x-reverse">
                             <a href="{{ route('books.index') }}" 
                                class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition duration-200">
-                                <i class="fas fa-books mr-2"></i>
+                                <i class="fas fa-books me-2"></i>
                                 {{ __('Books') }}
                             </a>
                     @auth
-                                <a href="{{ route('filament.admin.pages.dashboard') }}" 
+                                <a href="{{ route('dashboard') }}" 
                                    class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-200">
-                                    <i class="fas fa-tachometer-alt mr-2"></i>
+                                    <i class="fas fa-tachometer-alt me-2"></i>
                                     {{ __('Dashboard') }}
                         </a>
                     @else
                                 <a href="{{ route('login') }}" 
                                    class="inline-flex items-center px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition duration-200">
-                                    <i class="fas fa-sign-in-alt mr-2"></i>
+                                    <i class="fas fa-sign-in-alt me-2"></i>
                                     {{ __('Login') }}
                                 </a>
                     @endauth
@@ -130,13 +127,13 @@
                 @auth
                     <a href="{{ route('ai-trial.index') }}" 
                        class="inline-flex items-center px-6 py-3 bg-white text-blue-600 font-semibold rounded-lg hover:bg-gray-100 transition duration-200">
-                        <i class="fas fa-magic mr-2"></i>
+                        <i class="fas fa-magic me-2"></i>
                         {{ __('Start AI Trial') }}
                     </a>
                 @else
                     <a href="{{ route('login') }}" 
                        class="inline-flex items-center px-6 py-3 bg-white text-blue-600 font-semibold rounded-lg hover:bg-gray-100 transition duration-200">
-                        <i class="fas fa-sign-in-alt mr-2"></i>
+                        <i class="fas fa-sign-in-alt me-2"></i>
                         {{ __('Login to Try AI') }}
                     </a>
                 @endauth
@@ -147,100 +144,42 @@
         <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
                 <h3 class="text-2xl font-bold text-gray-900 dark:text-white">
-                    <i class="fas fa-books mr-2"></i>
+                    <i class="fas fa-books me-2"></i>
                     {{ __('Latest Books') }}
                 </h3>
                 <div class="flex flex-wrap gap-2">
                     <a href="{{ route('books.index') }}" 
                        class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition duration-200">
-                        <i class="fas fa-list mr-2"></i>
+                        <i class="fas fa-list me-2"></i>
                         {{ __('View All Books') }}
                     </a>
-                    @auth
-                        <a href="{{ route('filament.admin.pages.dashboard') }}" 
+                    @if (auth()->user()?->isSiteAdmin())
+                        <a href="{{ route('filament.admin.resources.upload-managers.create') }}" 
                            class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-200">
-                            <i class="fas fa-plus mr-2"></i>
+                            <i class="fas fa-plus me-2"></i>
                             {{ __('Add New Book') }}
                         </a>
-                    @endauth
+                    @endif
                 </div>
             </div>
 
             @if($books->count() > 0)
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 auto-rows-fr">
-                    @foreach($books as $book)
-                        <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md overflow-hidden hover:shadow-lg transition duration-300 border border-gray-200 dark:border-gray-700 flex flex-col" data-book-id="{{ $book->book_identify }}">
-                            <div class="p-6 flex-1 flex flex-col">
-                                <div class="flex items-center justify-between mb-4">
-                                    <div class="flex items-center">
-                                        <i class="fas fa-book text-blue-600 text-2xl mr-3"></i>
-                                        <div>
-                                            <h3 class="font-bold text-gray-900 dark:text-white text-lg">{{ $book->book_identify }}</h3>
-                                            <p class="text-sm text-gray-600 dark:text-gray-400">{{ __('Book ID') }}</p>
-                                        </div>
-                                    </div>
-                                    <div class="text-right">
-                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200">
-                                            {{ $book->book_language ?? 'Unknown' }}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                @if($book->preferred_book_info)
-                                    <div class="space-y-2 mb-4 flex-1">
-                                        <div>
-                                            <h4 class="font-semibold text-gray-900 dark:text-white">{{ __('Title') }}:</h4>
-                                            <p class="text-sm text-gray-600 dark:text-gray-400 book-title">{{ $book->preferred_book_info->title }}</p>
-                                        </div>
-                                        <div>
-                                            <h4 class="font-semibold text-gray-900 dark:text-white">{{ __('Author') }}:</h4>
-                                            <p class="text-sm text-gray-600 dark:text-gray-400 book-author">{{ $book->preferred_book_info->author }}</p>
-                                        </div>
-                                        <div>
-                                            <h4 class="font-semibold text-gray-900 dark:text-white">{{ __('Language') }}:</h4>
-                                            <p class="text-sm text-gray-600 dark:text-gray-400 book-language">{{ $book->preferred_book_info->language }}</p>
-                                        </div>
-                                    </div>
-                                @endif
-
-                                <div class="text-sm text-gray-600 dark:text-gray-300 mb-3">
-                                    <p><i class="fas fa-calendar mr-1"></i> {{ $book->created_at->format('Y-m-d H:i') }}</p>
-                                </div>
-
-                                <div class="mt-auto pt-4 flex flex-wrap gap-2">
-                                    <a href="{{ route('books.show', $book->book_identify) }}" 
-                                       class="inline-flex items-center px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white text-xs rounded transition duration-200">
-                                        <i class="fas fa-eye mr-1"></i>
-                                        {{ __('View Book') }}
-                                    </a>
-                                    @auth
-                                        <a href="{{ route('ai-processor.show', $book->book_identify) }}" 
-                                           class="inline-flex items-center px-3 py-1 bg-green-600 hover:bg-green-700 text-white text-xs rounded transition duration-200">
-                                            <i class="fas fa-cogs mr-1"></i>
-                                            {{ __('Process') }}
-                                        </a>
-                                        <a href="{{ route('file-manager.show', $book->book_identify) }}" 
-                                           class="inline-flex items-center px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded transition duration-200">
-                                            <i class="fas fa-folder mr-1"></i>
-                                            {{ __('Files') }}
-                                        </a>
-                                    @endauth
-                                </div>
-                            </div>
-                        </div>
+                    @foreach($cards as $card)
+                        <x-book-card :card="$card" />
                     @endforeach
                 </div>
             @else
                 <div class="text-center py-8">
                     <i class="fas fa-books text-gray-400 text-4xl mb-4"></i>
                     <p class="text-gray-600 dark:text-gray-300">{{ __('No books available yet.') }}</p>
-                    @auth
-                        <a href="{{ route('filament.admin.pages.dashboard') }}" 
+                    @if (auth()->user()?->isSiteAdmin())
+                        <a href="{{ route('filament.admin.resources.upload-managers.create') }}" 
                            class="inline-flex items-center mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-200">
-                            <i class="fas fa-plus mr-2"></i>
+                            <i class="fas fa-plus me-2"></i>
                             {{ __('Upload Your First Book') }}
                         </a>
-                    @endauth
+                    @endif
                 </div>
             @endif
         </div>
@@ -274,13 +213,7 @@
     </main>
 
     <!-- Footer -->
-    <footer class="bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 mt-12">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <div class="text-center text-gray-600 dark:text-gray-300">
-                <p>&copy; {{ date('Y') }} {{ __('AI Books Manager') }}. {{ __('All rights reserved.') }}</p>
-            </div>
-        </div>
-    </footer>
+    <x-site-footer />
 
     <script>
         // Language switcher

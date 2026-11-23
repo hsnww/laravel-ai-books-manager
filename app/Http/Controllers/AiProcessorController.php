@@ -61,7 +61,11 @@ class AiProcessorController extends Controller
         $processingOptions = $this->aiProcessorService->getAvailableProcessingOptions();
         $availableLanguages = $this->aiProcessorService->getAvailableLanguages();
         
-        return view('ai-processor.show', compact('bookId', 'files', 'processingOptions', 'availableLanguages', 'bookInfo', 'processingStats'));
+        // مزوّد الذكاء الاصطناعي: يختاره المستخدم صراحة في الصفحة
+        $providers = $this->aiProcessorService->providers();
+        $defaultProvider = $this->aiProcessorService->defaultProvider();
+
+        return view('ai-processor.show', compact('bookId', 'files', 'processingOptions', 'availableLanguages', 'bookInfo', 'processingStats', 'providers', 'defaultProvider'));
     }
     
     /**
@@ -125,7 +129,12 @@ class AiProcessorController extends Controller
             'output_method' => 'required|in:single,multiple',
             'target_language' => 'required|string',
             'offset' => 'sometimes|integer|min:0',
+            'run_id' => 'nullable|string|max:64',
+            'ai_provider' => 'required|in:' . implode(',', array_keys(array_filter($this->aiProcessorService->providers(), fn ($p) => $p['available']))),
         ]);
+
+        // كل استدعاءات الذكاء الاصطناعي في هذا الطلب تذهب إلى المزوّد الذي اختاره المستخدم
+        $this->aiProcessorService->useProvider($request->ai_provider);
         
         $results = [];
         $bookId = $request->book_id;
@@ -136,9 +145,13 @@ class AiProcessorController extends Controller
         $processedCount = 0;
         $filesProcessedInThisBatch = 0; // Initialize for all cases
         
-        // فحص لتجنب معالجة متكررة لنفس الملفات في نفس الجلسة
-        $sessionKey = 'processed_files_' . $bookId . '_' . md5(serialize($request->processing_options) . $request->target_language);
-        $previouslyProcessedFiles = session($sessionKey, []);
+        // منع إعادة معالجة ملف داخل التشغيلة نفسها (الدفعات المتتالية لضغطة واحدة على "ابدأ المعالجة").
+        // المفتاح مربوط بـ run_id، فضغطة جديدة = تشغيلة جديدة تعالج الملفات المطلوبة فعلًا.
+        // (سابقًا كان المفتاح دائمًا للجلسة كلها فيتخطى الملفات بصمت في كل معالجة لاحقة)
+        $sessionKey = $request->filled('run_id')
+            ? 'processed_files_' . $bookId . '_' . $request->run_id
+            : null;
+        $previouslyProcessedFiles = $sessionKey ? session($sessionKey, []) : [];
         
         // تصفية الملفات التي لم تتم معالجتها من قبل
         $filesToProcess = array_diff($request->selected_files, $previouslyProcessedFiles);
@@ -572,7 +585,7 @@ class AiProcessorController extends Controller
                 }
             }
             
-            if (!empty($successfulFiles)) {
+            if (!empty($successfulFiles) && $sessionKey) {
                 $currentProcessedFiles = session($sessionKey, []);
                 $updatedProcessedFiles = array_unique(array_merge($currentProcessedFiles, $successfulFiles));
                 session([$sessionKey => $updatedProcessedFiles]);

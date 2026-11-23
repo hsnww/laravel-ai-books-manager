@@ -31,10 +31,10 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between items-center py-4">
                 <div class="flex items-center">
-                    <a href="{{ route('home') }}" class="mr-4 p-2 rounded-full bg-blue-100 hover:bg-blue-200 transition duration-200">
+                    <a href="{{ route('home') }}" class="me-4 p-2 rounded-full bg-blue-100 hover:bg-blue-200 transition duration-200">
                         <i class="fas fa-arrow-left text-blue-600"></i>
                     </a>
-                    <i class="fas fa-brain text-blue-600 text-2xl mr-3"></i>
+                    <i class="fas fa-brain text-blue-600 text-2xl me-3"></i>
                     <div>
                         <h1 class="text-2xl font-bold text-gray-900">
                             {{ __('AI Books Manager') }}
@@ -45,10 +45,7 @@
                 <div class="flex items-center space-x-4 rtl:space-x-reverse">
                     <!-- Language Switcher -->
                     <div class="relative">
-                        <select id="language-switcher" class="bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            <option value="ar" {{ app()->getLocale() == 'ar' ? 'selected' : '' }}>العربية</option>
-                            <option value="en" {{ app()->getLocale() == 'en' ? 'selected' : '' }}>English</option>
-                        </select>
+                        <x-language-switcher />
                     </div>
                 </div>
             </div>
@@ -70,7 +67,7 @@
                 <!-- Email Verification Notice -->
                 <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
                     <div class="flex items-start">
-                        <i class="fas fa-info-circle text-blue-600 text-lg mt-1 mr-3"></i>
+                        <i class="fas fa-info-circle text-blue-600 text-lg mt-1 me-3"></i>
                         <div>
                             <p class="text-blue-700 text-sm">
                                 {{ __('Email verification is required to access all features.') }}
@@ -134,7 +131,7 @@
                     <!-- Submit Button -->
                     <button type="submit" 
                             class="w-full px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-200 flex items-center justify-center">
-                        <i class="fas fa-user-plus mr-2"></i>
+                        <i class="fas fa-user-plus me-2"></i>
                         {{ __('Create Account') }}
                     </button>
                 </form>
@@ -153,13 +150,7 @@
     </main>
 
     <!-- Footer -->
-    <footer class="bg-white border-t border-gray-200 mt-12">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <div class="text-center text-gray-600">
-                <p>&copy; {{ date('Y') }} {{ __('AI Books Manager') }}. {{ __('All rights reserved.') }}</p>
-            </div>
-        </div>
-    </footer>
+    <x-site-footer />
 
     <script>
         // Language switcher

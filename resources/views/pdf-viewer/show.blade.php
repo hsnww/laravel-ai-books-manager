@@ -175,7 +175,7 @@
                 <a href="{{ route('pdf-viewer.download', $file->id) }}" class="btn btn-primary">
                     📥 تحميل الملف
                 </a>
-                <a href="{{ route('filament.admin.resources.file-managers.index') }}" class="btn btn-secondary">
+                <a href="{{ (auth()->user()?->isSiteAdmin()) ? route('filament.admin.resources.file-managers.index') : route('books.index') }}" class="btn btn-secondary">
                     ← العودة للقائمة
                 </a>
             </div>

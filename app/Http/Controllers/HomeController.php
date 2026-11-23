@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Book;
 use App\Models\BookInfo;
 use App\Services\BookInfoService;
+use App\Services\BookSiteService;
+use Illuminate\Support\Facades\App;
 use App\Helpers\LanguageHelper;
 use Illuminate\Http\Request;
 
@@ -12,7 +14,7 @@ class HomeController extends Controller
 {
     protected $bookInfoService;
 
-    public function __construct(BookInfoService $bookInfoService)
+    public function __construct(BookInfoService $bookInfoService, private BookSiteService $site)
     {
         $this->bookInfoService = $bookInfoService;
     }
@@ -36,7 +38,9 @@ class HomeController extends Controller
         $supportedLanguages = 16; // Number of supported languages
         $processingTypes = 5; // Number of processing types
 
-        return view('welcome', compact('books', 'totalFiles', 'supportedLanguages', 'processingTypes'));
+        $cards = $this->site->cards($books, App::getLocale());
+
+        return view('welcome', compact('books', 'cards', 'totalFiles', 'supportedLanguages', 'processingTypes'));
     }
 
     /**
@@ -44,11 +48,7 @@ class HomeController extends Controller
      */
     public function books(Request $request)
     {
-        // Set language based on request or browser
-        $locale = $request->get('lang', $request->getLocale());
-        if (LanguageHelper::isValidLanguage($locale)) {
-            LanguageHelper::setLanguage($locale);
-        }
+        // اللغة يحددها SetLocale middleware (?lang ثم الجلسة) — لا نعيد تعيينها هنا
 
         // Get books with pagination (oldest first for demo/judging purposes)
         $books = Book::with(['bookInfos', 'user'])
@@ -61,6 +61,8 @@ class HomeController extends Controller
             return $book;
         });
 
-        return view('books.index', compact('books'));
+        $cards = $this->site->cards($books->getCollection(), App::getLocale());
+
+        return view('books.index', compact('books', 'cards'));
     }
 } 

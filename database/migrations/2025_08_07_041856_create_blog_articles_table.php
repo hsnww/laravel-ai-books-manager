@@ -25,8 +25,8 @@ return new class extends Migration
             $table->timestamp('processing_date')->useCurrent();
             $table->timestamps();
             
-            // Foreign key constraint - temporarily removed
-            // $table->foreign('book_id')->references('id')->on('books')->onDelete('cascade');
+            // Foreign key constraint
+            $table->foreign('book_id')->references('id')->on('books')->onDelete('cascade');
             
             // Indexes
             $table->index(['book_id', 'target_language']);

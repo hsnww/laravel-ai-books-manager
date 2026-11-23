@@ -37,7 +37,41 @@ return [
 
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
-        'api_url' => env('GEMINI_API_URL', 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent'),
+        // نموذج معالجة النصوص (تحسين/ترجمة/تلخيص). gemini-2.0-flash لم يعد متاحًا للحسابات الجديدة
+        'model' => env('GEMINI_MODEL', 'gemini-3.8-flash'),
+        // قراءة صفحات PDF الممسوحة (OCR)
+        'ocr_model' => env('GEMINI_OCR_MODEL', 'gemini-3.8-flash'),
+        'ocr_pages_per_request' => (int) env('GEMINI_OCR_PAGES_PER_REQUEST', 5),
+    ],
+
+    // القارئ المجاني: مجلد نموذج tessdata_best (فارغ = النموذج الافتراضي الأسرع والأقل دقة)
+    'tesseract' => [
+        'tessdata_dir' => env('TESSERACT_TESSDATA_DIR'),
+        'pages_per_batch' => (int) env('TESSERACT_PAGES_PER_BATCH', 16),
+    ],
+
+    // مزوّد الذكاء الاصطناعي لمعالجة النصوص: claude أو gemini
+    'ai' => [
+        'provider' => env('AI_PROVIDER', 'gemini'),
+    ],
+
+    'anthropic' => [
+        'api_key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-opus-5-5'),
+        // عمق التفكير: low | medium | high | xhigh | max (الافتراضي في Opus 5.5 هو medium)
+        'effort' => env('ANTHROPIC_EFFORT', 'medium'),
+        'max_tokens' => (int) env('ANTHROPIC_MAX_TOKENS', 16000),
+        // قراءة صفحات PDF الممسوحة (OCR)
+        'ocr_model' => env('ANTHROPIC_OCR_MODEL', env('ANTHROPIC_MODEL', 'claude-opus-5-5')),
+        'ocr_effort' => env('ANTHROPIC_OCR_EFFORT', 'low'),
+        'ocr_pages_per_request' => (int) env('OCR_PAGES_PER_REQUEST', 5),
+    ],
+
+    // مُفسّر Python المستخدم لاستخراج نص PDF (scripts/simple_extract.py)
+    'python' => [
+        'binary' => env('PYTHON_BIN', PHP_OS_FAMILY === 'Windows' ? 'py' : 'python3'),
+        // OCR للكتب الكبيرة قد يستغرق وقتًا طويلًا (بالثواني)
+        'timeout' => env('PYTHON_TIMEOUT', 900),
     ],
 
 ];

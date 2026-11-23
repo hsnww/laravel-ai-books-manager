@@ -12,11 +12,22 @@ Route::get('/books', [App\Http\Controllers\HomeController::class, 'books'])->nam
 
 // Book Routes
 Route::prefix('books')->group(function () {
-    Route::get('/{bookIdentify}', [App\Http\Controllers\BookController::class, 'show'])->name('books.show');
+    // JSON endpoints (used by the home page language switcher)
     Route::get('/{bookIdentify}/text/{textId}/{type}', [App\Http\Controllers\BookController::class, 'getProcessedText'])->name('books.text');
     Route::get('/{bookIdentify}/texts/{type}/{language}', [App\Http\Controllers\BookController::class, 'getTextsByType'])->name('books.texts-by-type');
     Route::get('/{bookIdentify}/stats/{language}', [App\Http\Controllers\BookController::class, 'getProcessingStatsByLanguage'])->name('books.stats-by-language');
     Route::get('/{bookIdentify}/info/{language}', [App\Http\Controllers\BookController::class, 'getBookInfoByLanguage'])->name('books.info-by-language');
+
+    // Book site: every book is a small standalone site
+    Route::controller(App\Http\Controllers\BookSiteController::class)
+        ->where(['lang' => '[a-z]+', 'number' => '[0-9]+', 'article' => '[0-9]+'])
+        ->group(function () {
+            Route::get('/{bookIdentify}', 'show')->name('books.show');
+            Route::get('/{bookIdentify}/{lang}', 'home')->name('books.site.home');
+            Route::get('/{bookIdentify}/{lang}/summary', 'summary')->name('books.site.summary');
+            Route::get('/{bookIdentify}/{lang}/chapters/{number}', 'chapter')->name('books.site.chapter');
+            Route::get('/{bookIdentify}/{lang}/articles/{article}', 'article')->name('books.site.article');
+        });
 });
 
 // File Manager Routes - Protected by authentication
@@ -28,6 +39,19 @@ Route::prefix('file-manager')->middleware('auth')->group(function () {
     Route::post('/reorder-chapters', [FileManagerController::class, 'reorderChapters'])->name('file-manager.reorder-chapters');
     Route::post('/delete-multiple', [FileManagerController::class, 'deleteMultipleFiles'])->name('file-manager.delete-multiple');
     Route::get('/{bookId}/files', [FileManagerController::class, 'getBookFiles'])->name('file-manager.get-files');
+});
+
+// PDF splitter + Claude text extraction - Protected by authentication
+Route::prefix('book-split')->middleware('auth')->controller(App\Http\Controllers\BookSplitController::class)->group(function () {
+    Route::get('/{bookIdentify}', 'show')->name('book-split.show');
+    Route::get('/{bookIdentify}/preview/{page}', 'preview')->whereNumber('page')->name('book-split.preview');
+    Route::post('/{bookIdentify}', 'store')->name('book-split.store');
+    Route::get('/{bookIdentify}/status', 'status')->name('book-split.status');
+    Route::post('/{bookIdentify}/parts/{part}/extract', 'extract')->name('book-split.extract');
+    Route::post('/{bookIdentify}/extract-all', 'extractAll')->name('book-split.extract-all');
+    Route::post('/{bookIdentify}/parts/{part}/activate', 'activate')->name('book-split.activate');
+    Route::get('/{bookIdentify}/parts/{part}/compare', 'compare')->name('book-split.compare');
+    Route::patch('/{bookIdentify}/parts/{part}', 'rename')->name('book-split.rename');
 });
 
 // PDF Viewer Routes
@@ -51,9 +75,7 @@ Route::prefix('ai-trial')->middleware(['auth', 'verified'])->group(function () {
 });
 
 // Breeze Routes
-Route::get('/dashboard', function () {
-    return view('dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('/dashboard', App\Http\Controllers\DashboardController::class)->middleware(['auth', 'verified'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

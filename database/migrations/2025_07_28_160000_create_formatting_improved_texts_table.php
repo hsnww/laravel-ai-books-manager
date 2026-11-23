@@ -1,0 +1,45 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('formatting_improved_texts', function (Blueprint $table) {
+            $table->integer('id')->primary()->autoIncrement();
+            $table->integer('book_id')->comment('معرف الكتاب');
+            $table->string('original_file')->comment('اسم الملف الأصلي');
+            $table->string('title', 500)->default('')->comment('عنوان النص المحسن التنسيق');
+            $table->longText('improved_text')->comment('النص المحسن التنسيق');
+            $table->string('target_language', 50)->comment('لغة النص المحسن');
+            $table->timestamp('processing_date')->nullable()->useCurrent();
+            $table->timestamp('created_at')->useCurrent();
+            $table->timestamp('updated_at')->nullable()->useCurrent()->useCurrentOnUpdate();
+            
+            // Indexes
+            $table->index('book_id', 'idx_book_id');
+            $table->index('original_file', 'idx_original_file');
+            $table->index('target_language', 'idx_target_language');
+            $table->index('processing_date', 'idx_processing_date');
+            $table->index('updated_at', 'idx_formatting_improved_texts_updated_at');
+            $table->index('title', 'idx_title');
+            
+            // Foreign key constraint
+            $table->foreign('book_id')->references('id')->on('books')->onDelete('cascade');
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('formatting_improved_texts');
+    }
+};

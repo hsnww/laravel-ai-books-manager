@@ -4,14 +4,19 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 
 class PdfTextExtractor
 {
     private $pythonScriptPath;
-    
+    private string $pythonBinary;
+    private int $timeout;
+
     public function __construct()
     {
         $this->pythonScriptPath = base_path('scripts/simple_extract.py');
+        $this->pythonBinary = config('services.python.binary');
+        $this->timeout = (int) config('services.python.timeout');
     }
     
     /**
@@ -56,15 +61,20 @@ class PdfTextExtractor
             }
             
             // تشغيل سكريبت Python
-            $command = "py \"{$this->pythonScriptPath}\" \"{$fullPath}\"";
+            // تمرير الوسائط كمصفوفة يشغّل العملية مباشرة دون shell، فلا يمكن حقن أوامر عبر اسم الملف
+            $command = [$this->pythonBinary, $this->pythonScriptPath, $fullPath];
             Log::info('PdfTextExtractor: Executing command', ['command' => $command]);
-            
-            $output = shell_exec($command . " 2>&1");
-            
-            if ($output === null) {
-                throw new \Exception("Failed to execute Python script - no output returned");
+
+            $process = Process::timeout($this->timeout)->run($command);
+            $output = $process->output();
+
+            if (trim($output) === '') {
+                throw new \Exception(
+                    "Failed to execute Python script (exit code {$process->exitCode()}): "
+                    . substr(trim($process->errorOutput()), 0, 500)
+                );
             }
-            
+
             Log::info('PdfTextExtractor: Python script output', ['output_length' => strlen($output), 'output_preview' => substr($output, 0, 200)]);
             
             // تنظيف النص من الأحرف غير الصحيحة
@@ -79,7 +89,11 @@ class PdfTextExtractor
             if (json_last_error() !== JSON_ERROR_NONE) {
                 throw new \Exception("Invalid JSON response from Python script: " . json_last_error_msg() . " - Output: " . substr($output, 0, 200));
             }
-            
+
+            if (($result['success'] ?? false) !== true) {
+                throw new \Exception('Python extraction failed: ' . ($result['error'] ?? 'unknown error'));
+            }
+
             return [
                 'success' => true,
                 'text' => $result['text'] ?? '',

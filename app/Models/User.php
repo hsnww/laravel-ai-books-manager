@@ -68,7 +68,15 @@ class User extends Authenticatable implements MustVerifyEmail, FilamentUser
      */
     public function canAccessPanel(Panel $panel): bool
     {
-        // التحقق مما إذا كان المستخدم لديه الدور "super_admin"
+        return $this->isSiteAdmin();
+    }
+
+    /**
+     * مدير الموقع: وحده يدخل لوحة الإدارة (Filament) ويرى رابط "إدارة الموقع".
+     * شرط واحد للدخول ولإظهار الرابط، حتى لا يرى العضو رابطًا يعيد له 403.
+     */
+    public function isSiteAdmin(): bool
+    {
         return $this->hasRole('super_admin');
     }
 }

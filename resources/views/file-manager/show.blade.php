@@ -133,14 +133,7 @@
     <div class="container mx-auto px-4 py-8">
         <!-- Header -->
         <div class="mb-8">
-            <!-- Back to Admin Panel -->
-            <div class="mb-4">
-                <a href="{{ route('filament.admin.resources.file-managers.index') }}" 
-                   class="inline-flex items-center px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition duration-200">
-                    <i class="fas fa-arrow-right ml-2"></i>
-                    {{ __('Back to Admin Panel') }}
-                </a>
-            </div>
+            @include('partials.book-tools-nav', ['bookId' => $bookId, 'active' => 'files'])
             
             <h1 class="text-3xl font-bold text-gray-800 mb-2">
                 <i class="fas fa-folder-open text-blue-600"></i>
@@ -225,22 +218,22 @@
             
             <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <button class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition duration-200 flex items-center justify-center" onclick="showMergeModal()">
-                    <i class="fas fa-object-group mr-2"></i>
+                    <i class="fas fa-object-group me-2"></i>
                     {{ __('Merge Files') }}
                 </button>
                 
                 <button class="bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-3 px-6 rounded-lg transition duration-200 flex items-center justify-center" onclick="showReorderModal()">
-                    <i class="fas fa-sort mr-2"></i>
+                    <i class="fas fa-sort me-2"></i>
                     {{ __('Reorder') }}
                 </button>
                 
                 <button class="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-lg transition duration-200 flex items-center justify-center" onclick="showDeleteModal()">
-                    <i class="fas fa-trash mr-2"></i>
+                    <i class="fas fa-trash me-2"></i>
                     {{ __('Multiple Delete') }}
                 </button>
                 
                 <button class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg transition duration-200 flex items-center justify-center" onclick="downloadAll()">
-                    <i class="fas fa-download mr-2"></i>
+                    <i class="fas fa-download me-2"></i>
                     {{ __('Download All') }}
                 </button>
             </div>
@@ -258,7 +251,7 @@
             <div class="mt-3">
                 <div class="flex items-center justify-between mb-4">
                     <h3 class="text-lg font-medium text-gray-900">
-                        <i class="fas fa-edit text-blue-600 mr-2"></i>
+                        <i class="fas fa-edit text-blue-600 me-2"></i>
                         {{ __('Edit File') }}: <span id="editFileName" class="font-semibold"></span>
                     </h3>
                     <button onclick="closeEditModal()" class="text-gray-400 hover:text-gray-600">
@@ -268,23 +261,23 @@
                 
                 <div class="flex justify-between items-center mb-4">
                     <div class="bg-blue-50 text-blue-700 px-3 py-2 rounded-lg text-sm">
-                        <i class="fas fa-font mr-1"></i>
+                        <i class="fas fa-font me-1"></i>
                         {{ __('Word Count') }}: <span id="wordCount" class="font-semibold">0</span>
                     </div>
                     <button onclick="copyToClipboard()" class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg text-sm transition duration-200">
-                        <i class="fas fa-copy mr-1"></i>
+                        <i class="fas fa-copy me-1"></i>
                         {{ __('Copy Text') }}
                     </button>
                 </div>
                 
                 <textarea id="editContent" class="w-full h-96 p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent font-mono text-sm text-editor"></textarea>
                 
-                <div class="flex justify-end space-x-3 mt-4">
+                <div class="flex justify-end space-x-3 rtl:space-x-reverse mt-4">
                     <button onclick="closeEditModal()" class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2 rounded-lg transition duration-200">
                         {{ __('Cancel') }}
                     </button>
                     <button onclick="saveFile()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg transition duration-200">
-                        <i class="fas fa-save mr-2"></i>
+                        <i class="fas fa-save me-2"></i>
                         {{ __('Save Changes') }}
                     </button>
                 </div>
@@ -298,7 +291,7 @@
             <div class="mt-3">
                 <div class="flex items-center justify-between mb-4">
                     <h3 class="text-lg font-medium text-gray-900">
-                        <i class="fas fa-scissors text-yellow-600 mr-2"></i>
+                        <i class="fas fa-scissors text-yellow-600 me-2"></i>
                         {{ __('Split File') }}
                     </h3>
                     <button onclick="closeSplitModal()" class="text-gray-400 hover:text-gray-600">
@@ -318,16 +311,16 @@
                     </div>
                 </div>
                 
-                <div class="flex justify-end space-x-3">
+                <div class="flex justify-end space-x-3 rtl:space-x-reverse">
                     <button onclick="closeSplitModal()" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg transition duration-200">
                         {{ __('Cancel') }}
                     </button>
                     <button onclick="previewSplit()" class="bg-yellow-600 hover:bg-yellow-700 text-white px-4 py-2 rounded-lg transition duration-200">
-                        <i class="fas fa-eye mr-1"></i>
+                        <i class="fas fa-eye me-1"></i>
                         {{ __('Preview') }}
                     </button>
                     <button onclick="splitFileExecute()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition duration-200">
-                        <i class="fas fa-scissors mr-1"></i>
+                        <i class="fas fa-scissors me-1"></i>
                         {{ __('Split') }}
                     </button>
                 </div>
@@ -341,7 +334,7 @@
             <div class="mt-3">
                 <div class="flex items-center justify-between mb-4">
                     <h3 class="text-lg font-medium text-gray-900">
-                        <i class="fas fa-object-group text-blue-600 mr-2"></i>
+                        <i class="fas fa-object-group text-blue-600 me-2"></i>
                         {{ __('Merge Files') }}
                     </h3>
                     <button onclick="closeMergeModal()" class="text-gray-400 hover:text-gray-600">
@@ -361,12 +354,12 @@
                     <input type="text" id="mergedTitle" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" placeholder="{{ __('Enter merged file title') }}">
                 </div>
                 
-                <div class="flex justify-end space-x-3">
+                <div class="flex justify-end space-x-3 rtl:space-x-reverse">
                     <button onclick="closeMergeModal()" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg transition duration-200">
                         {{ __('Cancel') }}
                     </button>
                     <button onclick="mergeFiles()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition duration-200">
-                        <i class="fas fa-object-group mr-1"></i>
+                        <i class="fas fa-object-group me-1"></i>
                         {{ __('Merge') }}
                     </button>
                 </div>
@@ -380,7 +373,7 @@
             <div class="mt-3">
                 <div class="flex items-center justify-between mb-4">
                     <h3 class="text-lg font-medium text-gray-900">
-                        <i class="fas fa-sort text-yellow-600 mr-2"></i>
+                        <i class="fas fa-sort text-yellow-600 me-2"></i>
                         {{ __('Reorder Chapters') }}
                     </h3>
                     <button onclick="closeReorderModal()" class="text-gray-400 hover:text-gray-600">
@@ -392,12 +385,12 @@
                     <!-- Reorder items will be loaded here -->
                 </div>
                 
-                <div class="flex justify-end space-x-3 mt-4">
+                <div class="flex justify-end space-x-3 rtl:space-x-reverse mt-4">
                     <button onclick="closeReorderModal()" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg transition duration-200">
                         {{ __('Cancel') }}
                     </button>
                     <button onclick="reorderChapters()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition duration-200">
-                        <i class="fas fa-sort mr-1"></i>
+                        <i class="fas fa-sort me-1"></i>
                         {{ __('Reorder') }}
                     </button>
                 </div>
@@ -411,7 +404,7 @@
             <div class="mt-3">
                 <div class="flex items-center justify-between mb-4">
                     <h3 class="text-lg font-medium text-red-600">
-                        <i class="fas fa-exclamation-triangle mr-2"></i>
+                        <i class="fas fa-exclamation-triangle me-2"></i>
                         {{ __('Multiple Delete') }}
                     </h3>
                     <button onclick="closeDeleteModal()" class="text-gray-400 hover:text-gray-600">
@@ -428,18 +421,18 @@
                 
                 <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
                     <div class="flex items-center">
-                        <i class="fas fa-exclamation-triangle text-yellow-600 mr-2"></i>
+                        <i class="fas fa-exclamation-triangle text-yellow-600 me-2"></i>
                         <span class="text-sm text-yellow-800 font-medium">{{ __('Warning') }}:</span>
                     </div>
                     <p class="text-sm text-yellow-700 mt-1">{{ __('A backup will be created before deletion') }}</p>
                 </div>
                 
-                <div class="flex justify-end space-x-3">
+                <div class="flex justify-end space-x-3 rtl:space-x-reverse">
                     <button onclick="closeDeleteModal()" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg transition duration-200">
                         {{ __('Cancel') }}
                     </button>
                     <button onclick="deleteMultipleFiles()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition duration-200">
-                        <i class="fas fa-trash mr-1"></i>
+                        <i class="fas fa-trash me-1"></i>
                         {{ __('Delete Selected') }}
                     </button>
                 </div>
@@ -533,7 +526,7 @@
             card.innerHTML = `
                 <div class="flex justify-between items-center mb-4">
                     <h6 class="text-lg font-semibold text-gray-800" title="${file.filename}">
-                        <i class="fas fa-file-alt text-blue-600 mr-2"></i>
+                        <i class="fas fa-file-alt text-blue-600 me-2"></i>
                         ${displayName}
                     </h6>
                     <div class="flex items-center">
@@ -544,26 +537,26 @@
                 
                 <div class="grid grid-cols-2 gap-4 mb-4">
                     <div class="bg-blue-50 text-blue-700 px-3 py-2 rounded-lg text-sm">
-                        <i class="fas fa-font mr-1"></i>
+                        <i class="fas fa-font me-1"></i>
                         ${file.word_count} {{ __('words') }}
                     </div>
                     <div class="bg-purple-50 text-purple-700 px-3 py-2 rounded-lg text-sm">
-                        <i class="fas fa-weight-hanging mr-1"></i>
+                        <i class="fas fa-weight-hanging me-1"></i>
                         ${formatFileSize(file.file_size)}
                     </div>
                 </div>
                 
                 <div class="grid grid-cols-3 gap-2">
                     <button class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium py-2 px-3 rounded-lg transition duration-200 flex items-center justify-center" onclick="editFile('${file.filename}')">
-                        <i class="fas fa-edit mr-1"></i>
+                        <i class="fas fa-edit me-1"></i>
                         {{ __('Edit File') }}
                     </button>
                     <button class="bg-yellow-600 hover:bg-yellow-700 text-white text-sm font-medium py-2 px-3 rounded-lg transition duration-200 flex items-center justify-center" onclick="splitFile('${file.filename}')">
-                        <i class="fas fa-scissors mr-1"></i>
+                        <i class="fas fa-scissors me-1"></i>
                         {{ __('Split File') }}
                     </button>
                     <button class="bg-red-600 hover:bg-red-700 text-white text-sm font-medium py-2 px-3 rounded-lg transition duration-200 flex items-center justify-center" onclick="deleteFile('${file.filename}')">
-                        <i class="fas fa-trash mr-1"></i>
+                        <i class="fas fa-trash me-1"></i>
                         {{ __('Delete') }}
                     </button>
                 </div>
@@ -781,7 +774,7 @@
                 item.className = 'bg-white border border-gray-300 rounded-lg p-4 flex justify-between items-center';
                 item.innerHTML = `
                     <div class="flex items-center">
-                        <i class="fas fa-grip-vertical text-gray-400 mr-3 cursor-move"></i>
+                        <i class="fas fa-grip-vertical text-gray-400 me-3 cursor-move"></i>
                         <strong class="text-gray-800" title="${file.filename}">${displayName}</strong>
                     </div>
                     <div>
@@ -863,7 +856,7 @@
             files.forEach(file => {
                 const displayName = file.filename.length > 35 ? file.filename.substring(0, 35) + '...' : file.filename;
                 const div = document.createElement('div');
-                div.className = 'flex items-center space-x-3 p-2 bg-gray-50 rounded-lg';
+                div.className = 'flex items-center space-x-3 rtl:space-x-reverse p-2 bg-gray-50 rounded-lg';
                 div.innerHTML = `
                     <input class="w-4 h-4 text-red-600 bg-gray-100 border-gray-300 rounded focus:ring-red-500" 
                            type="checkbox" value="${file.filename}" id="delete_${file.filename}">
@@ -981,7 +974,7 @@
             alertDiv.innerHTML = `
                 <div class="flex items-center justify-between">
                     <span>${message}</span>
-                    <button onclick="this.parentElement.parentElement.remove()" class="text-white hover:text-gray-200 ml-4">
+                    <button onclick="this.parentElement.parentElement.remove()" class="text-white hover:text-gray-200 ms-4">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>

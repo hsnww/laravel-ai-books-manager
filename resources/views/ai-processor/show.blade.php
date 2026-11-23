@@ -53,20 +53,13 @@
     <div class="container mx-auto px-4 py-8">
                  <!-- Header -->
          <div class="mb-8">
-             <!-- Back to Admin Panel -->
-             <div class="mb-4">
-                 <a href="{{ route('filament.admin.pages.dashboard') }}" 
-                    class="inline-flex items-center px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition duration-200">
-                     <i class="fas fa-arrow-right ml-2"></i>
-                     {{ __('Back to Admin Panel') }}
-                 </a>
-             </div>
+             @include('partials.book-tools-nav', ['bookId' => $bookId, 'active' => 'process'])
              
              <h1 class="text-3xl font-bold text-gray-800 mb-2">
                  <i class="fas fa-brain text-blue-600"></i>
                  {{ __('AI Processor') }}
              </h1>
-             <p class="text-gray-600">{{ __('Process extracted texts using Google Gemini AI') }}</p>
+             <p class="text-gray-600">{{ __('Process extracted texts with AI (Claude or Gemini)') }}</p>
              
              <!-- Book Information -->
              @if($bookInfo)
@@ -105,31 +98,40 @@
              <div class="mb-4 flex gap-2">
                  <button type="button" id="selectAllBtn" 
                          class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition duration-200">
-                     <i class="fas fa-check-square mr-2"></i>
+                     <i class="fas fa-check-square me-2"></i>
                      {{ __('Select All') }}
                  </button>
                  <button type="button" id="deselectAllBtn" 
                          class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition duration-200">
-                     <i class="fas fa-square mr-2"></i>
+                     <i class="fas fa-square me-2"></i>
                      {{ __('Deselect All') }}
                  </button>
              </div>
              
              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
                 @foreach($files as $file)
+                @php
+                    // "0004_مدينة_العريش.txt" ← رقم الجزء 4 + العنوان "مدينة العريش"
+                    $base = pathinfo($file['filename'], PATHINFO_FILENAME);
+                    $number = preg_match('/^(\d+)_(.+)$/u', $base, $m) ? (int) $m[1] : null;
+                    $title = str_replace('_', ' ', $number !== null ? $m[2] : $base);
+                @endphp
                 <div class="border rounded-lg p-3 hover:bg-gray-50 file-card">
-                    <label class="flex items-center space-x-3 cursor-pointer">
-                        <input type="checkbox" name="selected_files[]" value="{{ $file['filename'] }}" 
-                               class="form-checkbox h-4 w-4 text-blue-600 rounded">
-                        <div class="flex-1">
-                            <div class="font-medium text-gray-900 file-name" title="{{ $file['filename'] }}">
-                                @if(strlen($file['filename']) > 30)
-                                    {{ substr($file['filename'], 0, 30) }}...
-                                @else
-                                    {{ $file['filename'] }}
+                    {{-- gap بدل space-x: يعمل في الاتجاهين (space-x لا يعمل مع RTL) --}}
+                    <label class="flex items-start gap-3 cursor-pointer">
+                        <input type="checkbox" name="selected_files[]" value="{{ $file['filename'] }}"
+                               class="form-checkbox mt-1 h-4 w-4 shrink-0 text-blue-600 rounded">
+                        <div class="min-w-0 flex-1">
+                            {{-- العنوان كاملًا (يلتف على سطرين) بدل قص البايتات الذي كان يقطع الحرف العربي --}}
+                            <div class="font-medium text-gray-900 file-name text-base leading-relaxed line-clamp-2" dir="auto" title="{{ $file['filename'] }}">
+                                @if ($number !== null)
+                                    <span class="text-gray-400 tabular-nums">{{ $number }}.</span>
                                 @endif
+                                {{ $title }}
                             </div>
-                            <div class="text-sm text-gray-500">{{ number_format($file['file_size']) }} bytes</div>
+                            <div class="text-xs text-gray-500 mt-1">
+                                <span dir="ltr">{{ number_format($file['file_size'] / 1024, 1) }} KB</span>
+                            </div>
                         </div>
                     </label>
                 </div>
@@ -228,6 +230,41 @@
             </div>
         </div>
 
+        <!-- مزوّد الذكاء الاصطناعي: اختيار صريح لكل معالجة -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-1">
+                <i class="fas fa-robot text-blue-600"></i>
+                {{ __('AI provider') }}
+            </h2>
+            <p class="text-sm text-gray-600 mb-4">{{ __('Choose which AI service will process the selected files.') }}</p>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                @foreach ($providers as $key => $p)
+                    <label class="flex items-start gap-3 rounded-lg border-2 p-4 transition {{ $p['available'] ? 'cursor-pointer hover:bg-gray-50' : 'opacity-50 cursor-not-allowed' }} has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                        <input type="radio" name="ai_provider" value="{{ $key }}" class="form-radio mt-1 h-4 w-4 shrink-0 text-blue-600"
+                               data-label="{{ $p['label'] }}" data-model="{{ $p['model'] }}"
+                               @checked($key === $defaultProvider) @disabled(! $p['available'])>
+                        <div class="min-w-0">
+                            <div class="font-semibold text-gray-900">
+                                <i class="fas {{ $key === 'claude' ? 'fa-star text-amber-500' : 'fa-gem text-sky-500' }}"></i>
+                                {{ $p['label'] }}
+                                <span class="text-xs font-normal text-gray-500" dir="ltr">{{ $p['model'] }}</span>
+                            </div>
+                            <div class="text-sm text-gray-600 mt-1">
+                                @if (! $p['available'])
+                                    {{ __('Not available: API key is not set') }}
+                                @elseif ($key === 'claude')
+                                    {{ __('Highest quality · higher cost') }}
+                                @else
+                                    {{ __('Good quality · lower cost (about 5× cheaper)') }}
+                                @endif
+                            </div>
+                        </div>
+                    </label>
+                @endforeach
+            </div>
+        </div>
+
         <!-- Processing Options -->
          <div class="bg-white rounded-lg shadow-md p-6 mb-6">
              <h2 class="text-xl font-semibold mb-4">
@@ -238,7 +275,7 @@
              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                 @foreach($processingOptions as $key => $label)
                 <div class="border rounded-lg p-3 hover:bg-gray-50 transition duration-200">
-                    <label class="flex items-center space-x-3 cursor-pointer">
+                    <label class="flex items-center gap-3 cursor-pointer">
                         <input type="checkbox" name="processing_options[]" value="{{ $key }}" 
                                class="form-checkbox h-4 w-4 text-purple-600 focus:ring-purple-500">
                         <div class="font-medium text-gray-900">{{ $label }}</div>
@@ -262,9 +299,9 @@
             
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div class="border rounded-lg p-3 hover:bg-gray-50 transition duration-200">
-                    <label class="flex items-center space-x-3 cursor-pointer">
-                        <input type="radio" name="output_method" value="single" 
-                               class="form-radio h-4 w-4 text-indigo-600 focus:ring-indigo-500" checked>
+                    <label class="flex items-center gap-3 cursor-pointer">
+                        <input type="radio" name="output_method" value="single"
+                               class="form-radio h-4 w-4 text-indigo-600 focus:ring-indigo-500">
                         <div>
                             <div class="font-medium text-gray-900">{{ __('Single File Output') }}</div>
                             <div class="text-sm text-gray-600">{{ __('Merge all selected files into one output file') }}</div>
@@ -273,9 +310,10 @@
                 </div>
                 
                 <div class="border rounded-lg p-3 hover:bg-gray-50 transition duration-200">
-                    <label class="flex items-center space-x-3 cursor-pointer">
-                        <input type="radio" name="output_method" value="multiple" 
-                               class="form-radio h-4 w-4 text-indigo-600 focus:ring-indigo-500">
+                    <label class="flex items-center gap-3 cursor-pointer">
+                        {{-- الافتراضي: كل فصل وحده (طلبات صغيرة، ونتائج تظهر فصلًا فصلًا في موقع الكتاب) --}}
+                        <input type="radio" name="output_method" value="multiple"
+                               class="form-radio h-4 w-4 text-indigo-600 focus:ring-indigo-500" checked>
                         <div>
                             <div class="font-medium text-gray-900">{{ __('Multiple Files Output') }}</div>
                             <div class="text-sm text-gray-600">{{ __('Process each file separately and create individual output files') }}</div>
@@ -307,14 +345,20 @@
 
         <!-- Process Button -->
         <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <div id="providerNotice" class="mb-4 rounded-lg bg-blue-50 border border-blue-200 px-4 py-3 text-blue-900">
+                <i class="fas fa-robot me-1"></i>
+                {{ __('Processing will use:') }}
+                <strong id="providerNoticeName"></strong>
+                <span class="text-sm text-blue-700" dir="ltr" id="providerNoticeModel"></span>
+            </div>
             <button id="processBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition duration-200">
-                <i class="fas fa-play mr-2"></i>
+                <i class="fas fa-play me-2"></i>
                 {{ __('Start Processing') }}
             </button>
             
             <div id="loading" class="loading mt-4 text-center">
                 <div class="inline-flex items-center">
-                    <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600 mr-3"></div>
+                    <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600 me-3"></div>
                     <span class="text-gray-600">{{ __('Processing...') }}</span>
                 </div>
             </div>
@@ -335,7 +379,7 @@
             <h2 class="text-xl font-semibold mb-4">
                 <i class="fas fa-history text-gray-600"></i>
                 تاريخ المعالجات
-                <span id="historyCount" class="text-sm text-gray-500 ml-2"></span>
+                <span id="historyCount" class="text-sm text-gray-500 ms-2"></span>
             </h2>
             
             <div id="historyContent" class="space-y-2">
@@ -347,7 +391,7 @@
             
             <div id="loadMoreContainer" class="mt-4 text-center" style="display: none;">
                 <button id="loadMoreBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-200">
-                    <i class="fas fa-plus mr-2"></i>
+                    <i class="fas fa-plus me-2"></i>
                     عرض المزيد
                 </button>
             </div>
@@ -370,8 +414,23 @@
          
 
          
+         // المزوّد المختار: يظهر بوضوح فوق زر البدء ويُرسل مع الطلب
+         const selectedProvider = () => document.querySelector('input[name="ai_provider"]:checked');
+         const showProvider = () => {
+             const p = selectedProvider();
+             document.getElementById('providerNoticeName').textContent = p ? p.dataset.label : '—';
+             document.getElementById('providerNoticeModel').textContent = p ? `(${p.dataset.model})` : '';
+         };
+         document.querySelectorAll('input[name="ai_provider"]').forEach(r => r.addEventListener('change', showProvider));
+         showProvider();
+
          // Process files
          document.getElementById('processBtn').addEventListener('click', function() {
+            const provider = selectedProvider();
+            if (!provider) {
+                alert(@js(__('Choose an AI provider first')));
+                return;
+            }
             const selectedFiles = Array.from(document.querySelectorAll('input[name="selected_files[]"]:checked'))
                 .map(cb => cb.value);
             
@@ -417,6 +476,10 @@
             document.getElementById('loading').style.display = 'block';
             document.getElementById('processBtn').disabled = true;
             
+            // تشغيلة جديدة لكل ضغطة: الخادم يمنع التكرار داخلها فقط
+            const runId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            let resultsCount = 0;
+
             // Send request
             const sendBatch = (offset = 0) => {
                 fetch('{{ route("ai-processor.process") }}', {
@@ -432,6 +495,8 @@
                         processing_options: processingOptions,
                         output_method: outputMethod,
                         target_language: targetLanguage,
+                        ai_provider: provider.value,
+                        run_id: runId,
                         offset: offset,
                         max_duration_seconds: 60
                     })
@@ -455,6 +520,7 @@
                 .then(data => {
                     // Append results
                     if (Array.isArray(data.results) && data.results.length) {
+                        resultsCount += data.results.length;
                         const existing = document.getElementById('resultsContent').innerHTML;
                         // Temporarily render new results using the same presenter
                         showResults(data.results);
@@ -469,13 +535,18 @@
                         document.getElementById('loading').style.display = 'none';
                         document.getElementById('processBtn').disabled = false;
                         loadHistory();
+                        // انتهت التشغيلة دون نتائج: نعرض سبب الخادم بدل الاختفاء الصامت
+                        if (resultsCount === 0) {
+                            alert(data.message || @js(__('Nothing was processed.')));
+                        }
                     }
                 })
                 .catch(error => {
                     document.getElementById('loading').style.display = 'none';
                     document.getElementById('processBtn').disabled = false;
                     console.error('Process request failed:', error);
-                    alert('تعذر قراءة استجابة الخادم. قد تكون المعالجة اكتملت جزئياً. راجع السجل وجرّب مرة أخرى.');
+                    // السبب الفعلي (مثل: رصيد المزوّد، أو خطأ التحقق) بدل رسالة عامة
+                    alert(@js(__('Processing failed:')) + '\n' + error.message);
                 });
             };
 
@@ -498,7 +569,7 @@
                     <div class="result-item ${statusClass}">
                         <div class="flex items-center justify-between mb-2">
                             <div class="flex items-center">
-                                <i class="${statusIcon} mr-2"></i>
+                                <i class="${statusIcon} me-2"></i>
                                 <span class="font-medium">${result.filename}</span>
                             </div>
                             ${result.processing_time ? `<span class="text-sm text-gray-600">${result.processing_time}ms</span>` : ''}
@@ -580,7 +651,7 @@
                     <div class="border rounded-lg p-3">
                         <div class="flex items-center justify-between mb-2">
                             <div class="flex items-center">
-                                <i class="${statusIcon} ${statusClass} mr-2"></i>
+                                <i class="${statusIcon} ${statusClass} me-2"></i>
                                 <span class="font-medium">${item.original_file}</span>
                             </div>
                             <span class="text-sm text-gray-500">${new Date(item.created_at).toLocaleString('ar-SA')}</span>

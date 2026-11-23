@@ -2,6 +2,14 @@
 
 namespace App\Services;
 
+use Anthropic\Client as AnthropicClient;
+use Anthropic\ContractSpendLimitReachedException;
+use Anthropic\EnforcedSpendLimitReachedException;
+use Anthropic\Core\Exceptions\APIConnectionException;
+use Anthropic\Core\Exceptions\APIStatusException;
+use Anthropic\Core\Exceptions\AuthenticationException;
+use Anthropic\Core\Exceptions\PaymentRequiredException;
+use Anthropic\Core\Exceptions\RateLimitException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use App\Models\AiPrompt;
@@ -17,12 +25,47 @@ use App\Helpers\LanguageHelper;
 class AiProcessorService
 {
     private $apiKey;
-    private $apiUrl;
-    
+
+    /** المزوّد المختار لهذا الطلب (claude | gemini)؛ null = الإعداد العام AI_PROVIDER */
+    private ?string $provider = null;
+
     public function __construct()
     {
         $this->apiKey = config('services.gemini.api_key');
-        $this->apiUrl = config('services.gemini.api_url');
+    }
+
+    /** يختار المزوّد لهذا الطلب (يختاره المستخدم من صفحة المعالجة) */
+    public function useProvider(?string $provider): static
+    {
+        $this->provider = $provider;
+
+        return $this;
+    }
+
+    /** المزوّد الافتراضي: الإعداد العام إن كان متاحًا، وإلا أول مزوّد متاح */
+    public function defaultProvider(): ?string
+    {
+        $available = array_keys(array_filter($this->providers(), fn ($p) => $p['available']));
+        $configured = config('services.ai.provider');
+
+        return in_array($configured, $available, true) ? $configured : ($available[0] ?? null);
+    }
+
+    /** المزوّدان المتاحان لمعالجة النصوص مع النموذج وسبب عدم التوفر */
+    public function providers(): array
+    {
+        return [
+            'claude' => [
+                'label' => 'Claude',
+                'model' => config('services.anthropic.model'),
+                'available' => (bool) config('services.anthropic.api_key'),
+            ],
+            'gemini' => [
+                'label' => 'Gemini',
+                'model' => config('services.gemini.model'),
+                'available' => (bool) config('services.gemini.api_key'),
+            ],
+        ];
     }
     
     /**
@@ -57,8 +100,8 @@ class AiProcessorService
             // Add the original text to the prompt
             $finalPrompt = $prompt . "\n\nالنص الأصلي:\n" . $originalText;
             
-            // Call Gemini API
-            $response = $this->callGeminiAPI($finalPrompt);
+            // Call the configured AI provider (AI_PROVIDER)
+            $response = $this->callAiModel($finalPrompt);
             
             if ($response['success']) {
                 return $response['text'];
@@ -136,11 +179,11 @@ class AiProcessorService
             // Add the original text to the prompt
             $finalPrompt = $prompt . "\n\nالنص الأصلي:\n" . $originalText;
             
-            // Call Gemini API
-            $response = $this->callGeminiAPI($finalPrompt);
+            // Call the configured AI provider (AI_PROVIDER)
+            $response = $this->callAiModel($finalPrompt);
             
             if ($response['success']) {
-                Log::info('Gemini API call successful', [
+                Log::info('AI API call successful', [
                     'response_length' => strlen($response['text']),
                     'processing_options' => $processingOptions
                 ]);
@@ -173,7 +216,7 @@ class AiProcessorService
                     'processing_time' => $processingTime
                 ];
             } else {
-                Log::error('Gemini API call failed', [
+                Log::error('AI API call failed', [
                     'error' => $response['error'],
                     'processing_options' => $processingOptions
                 ]);
@@ -207,7 +250,7 @@ class AiProcessorService
     {
         $combinedPrompt = '';
         
-        // Get prompts from database - use any available prompt regardless of language
+        // Get prompts from database with language-specific fallback logic
         foreach ($processingOptions as $option) {
             Log::info('Looking for prompt with type: ' . $option);
             
@@ -218,12 +261,48 @@ class AiProcessorService
                 Log::info('Using fallback: improve_formatting -> improve_format');
             }
             
+            // First, try to find language-specific prompt based on target language
+            $prompt = null;
+            $targetLanguageLower = strtolower($targetLanguage);
+            
+            // Map common language names to prompt language codes
+            $languageMap = [
+                'arabic' => 'arabic',
+                'english' => 'english',
+                'german' => 'english', // Use English prompt for German processing
+                'french' => 'english', // Use English prompt for French processing
+                'spanish' => 'english', // Use English prompt for Spanish processing
+                'italian' => 'english', // Use English prompt for Italian processing
+                'portuguese' => 'english', // Use English prompt for Portuguese processing
+                'russian' => 'english', // Use English prompt for Russian processing
+                'chinese' => 'english', // Use English prompt for Chinese processing
+                'japanese' => 'english', // Use English prompt for Japanese processing
+                'korean' => 'english', // Use English prompt for Korean processing
+                'turkish' => 'english', // Use English prompt for Turkish processing
+                'persian' => 'english', // Use English prompt for Persian processing
+                'urdu' => 'english', // Use English prompt for Urdu processing
+                'hindi' => 'english', // Use English prompt for Hindi processing
+                'bengali' => 'english', // Use English prompt for Bengali processing
+            ];
+            
+            $promptLanguage = $languageMap[$targetLanguageLower] ?? 'english';
+            
+            // Try to get language-specific prompt
             $prompt = AiPrompt::active()
                 ->byType($searchOption)
-                ->first(); // Get any available prompt regardless of language
+                ->byLanguage($promptLanguage)
+                ->first();
+                
+            // If no language-specific prompt found, fallback to any available prompt
+            if (!$prompt) {
+                Log::info('No language-specific prompt found for ' . $promptLanguage . ', trying fallback');
+                $prompt = AiPrompt::active()
+                    ->byType($searchOption)
+                    ->first();
+            }
                 
             if ($prompt) {
-                Log::info('Found prompt: ' . $prompt->name . ' (ID: ' . $prompt->id . ')');
+                Log::info('Found prompt: ' . $prompt->name . ' (ID: ' . $prompt->id . ', Language: ' . $prompt->language . ')');
                 // Replace {language} placeholder with the target language
                 $promptText = str_replace('{language}', $targetLanguage, $prompt->prompt_text);
                 $combinedPrompt .= $promptText . "\n\n";
@@ -232,16 +311,32 @@ class AiProcessorService
             }
         }
         
-        // Add additional instructions for multiple processing types
-        $additionalInstructions = "\n\n**تعليمات مهمة إضافية:**\n";
-        $additionalInstructions .= "- اكتب النص مباشرة باللغة المطلوبة دون مقدمة أو شرح\n";
-        $additionalInstructions .= "- لا تضيف عبارات مثل 'Here is the processed text' أو 'This is the translation'\n";
-        $additionalInstructions .= "- لا تشرح ما فعلت، فقط اكتب النص المطلوب\n";
-        $additionalInstructions .= "- ابدأ النص مباشرة دون أي مقدمة أو عنوان\n";
+        // Add additional instructions for multiple processing types based on language
+        $additionalInstructions = "\n\n";
         
-        if (count($processingOptions) > 1) {
-            $additionalInstructions .= "- قم بمعالجة جميع الأنواع المطلوبة في نفس النص\n";
-            $additionalInstructions .= "- اكتب كل نوع معالجة في قسم منفصل\n";
+        // Use language-appropriate additional instructions
+        if ($promptLanguage === 'arabic') {
+            $additionalInstructions .= "**تعليمات مهمة إضافية:**\n";
+            $additionalInstructions .= "- اكتب النص مباشرة باللغة المطلوبة دون مقدمة أو شرح\n";
+            $additionalInstructions .= "- لا تضيف عبارات مثل 'Here is the processed text' أو 'This is the translation'\n";
+            $additionalInstructions .= "- لا تشرح ما فعلت، فقط اكتب النص المطلوب\n";
+            $additionalInstructions .= "- ابدأ النص مباشرة دون أي مقدمة أو عنوان\n";
+            
+            if (count($processingOptions) > 1) {
+                $additionalInstructions .= "- قم بمعالجة جميع الأنواع المطلوبة في نفس النص\n";
+                $additionalInstructions .= "- اكتب كل نوع معالجة في قسم منفصل\n";
+            }
+        } else {
+            $additionalInstructions .= "**Important Additional Instructions:**\n";
+            $additionalInstructions .= "- Write the text directly in {$targetLanguage} without introduction or explanation\n";
+            $additionalInstructions .= "- Do not add phrases like 'Here is the processed text' or 'This is the translation'\n";
+            $additionalInstructions .= "- Do not explain what you did, just write the required text\n";
+            $additionalInstructions .= "- Start the text directly without any introduction or header\n";
+            
+            if (count($processingOptions) > 1) {
+                $additionalInstructions .= "- Process all required types in the same text\n";
+                $additionalInstructions .= "- Write each processing type in a separate section\n";
+            }
         }
         
         $combinedPrompt .= $additionalInstructions;
@@ -249,6 +344,97 @@ class AiProcessorService
         return $combinedPrompt;
     }
     
+    /**
+     * يرسل الطلب إلى مزوّد الذكاء الاصطناعي المختار في AI_PROVIDER (claude أو gemini).
+     * يعيد دائمًا: ['success' => true, 'text' => ...] أو ['success' => false, 'error' => ...]
+     */
+    private function callAiModel(string $prompt): array
+    {
+        return ($this->provider ?? config('services.ai.provider')) === 'claude'
+            ? $this->callClaudeAPI($prompt)
+            : $this->callGeminiAPI($prompt);
+    }
+
+    /**
+     * Call Claude (Anthropic Messages API) through the official PHP SDK
+     */
+    private function callClaudeAPI(string $prompt): array
+    {
+        $apiKey = config('services.anthropic.api_key');
+        if (empty($apiKey)) {
+            return ['success' => false, 'error' => 'مفتاح Claude غير مضبوط (ANTHROPIC_API_KEY)'];
+        }
+
+        $model = config('services.anthropic.model');
+
+        // نماذج تدعم التحويل التلقائي عند الرفض (server-side fallbacks)
+        $fallbackModels = ['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1'];
+        $useFallback = in_array($model, $fallbackModels, true);
+
+        try {
+            $client = new AnthropicClient(apiKey: $apiKey);
+
+            $message = $client->beta->messages->create(
+                maxTokens: config('services.anthropic.max_tokens'),
+                messages: [['role' => 'user', 'content' => $this->cleanText($prompt)]],
+                model: $model,
+                outputConfig: ['effort' => config('services.anthropic.effort')],
+                fallbacks: $useFallback ? 'default' : null,
+                betas: $useFallback ? ['server-side-fallback-2026-07-01'] : null,
+            );
+
+            Log::info('Claude API usage', [
+                'model' => $message->model,
+                'stop_reason' => $message->stopReason,
+                'input_tokens' => $message->usage->inputTokens,
+                'output_tokens' => $message->usage->outputTokens,
+            ]);
+
+            if ($message->stopReason === 'refusal') {
+                return ['success' => false, 'error' => 'رفض النموذج معالجة هذا النص'];
+            }
+
+            // نص مقطوع أسوأ من خطأ واضح: لا نحفظ ترجمة أو تحسينًا ناقصًا
+            if ($message->stopReason === 'max_tokens') {
+                return ['success' => false, 'error' => 'النص الناتج تجاوز الحد الأقصى (ANTHROPIC_MAX_TOKENS)'];
+            }
+
+            $text = '';
+            foreach ($message->content as $block) {
+                if ($block->type === 'text') {
+                    $text .= $block->text;
+                }
+            }
+
+            return trim($text) === ''
+                ? ['success' => false, 'error' => 'لم يُرجع Claude أي نص']
+                : ['success' => true, 'text' => $text];
+
+        } catch (AuthenticationException $e) {
+            Log::error('Claude API authentication failed: ' . $e->getMessage());
+            return ['success' => false, 'error' => 'مفتاح Claude غير صالح'];
+        } catch (EnforcedSpendLimitReachedException | ContractSpendLimitReachedException $e) {
+            // يرث من RateLimitException: يجب التقاطه قبله
+            Log::error('Claude API spend limit reached: ' . $e->getMessage());
+            return ['success' => false, 'error' => 'بلغ حساب Claude حد الإنفاق الشهري — ارفعه من Claude Console'];
+        } catch (PaymentRequiredException $e) {
+            Log::error('Claude API billing error: ' . $e->getMessage());
+            return ['success' => false, 'error' => 'رصيد حساب Claude غير كافٍ'];
+        } catch (RateLimitException $e) {
+            Log::warning('Claude API rate limited: ' . $e->getMessage());
+            return ['success' => false, 'error' => 'تجاوزت حد الطلبات لدى Claude، أعد المحاولة بعد قليل'];
+        } catch (APIStatusException $e) {
+            Log::error("Claude API error {$e->status}: " . $e->getMessage());
+            return ['success' => false, 'error' => "خطأ من Claude ({$e->status})"];
+        } catch (APIConnectionException $e) {
+            Log::error('Claude API connection error: ' . $e->getMessage());
+            return ['success' => false, 'error' => 'تعذّر الاتصال بـ Claude'];
+        } catch (\Throwable $e) {
+            Log::error('Claude API exception: ' . $e->getMessage());
+            return ['success' => false, 'error' => 'خطأ غير متوقع: ' . $e->getMessage()];
+        }
+    }
+
     /**
      * Call Gemini API
      */
@@ -258,10 +444,12 @@ class AiProcessorService
             // Clean the prompt before sending
             $cleanPrompt = $this->cleanText($prompt);
             
+            $model = config('services.gemini.model');
+
             $response = Http::withHeaders([
                 'Content-Type' => 'application/json',
                 'X-goog-api-key' => $this->apiKey
-            ])->timeout(120)->post($this->apiUrl, [
+            ])->timeout(300)->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
                 'contents' => [
                     [
                         'parts' => [
@@ -271,25 +459,40 @@ class AiProcessorService
                 ],
                 'generationConfig' => [
                     'temperature' => 0.7,
-                    'topK' => 40,
-                    'topP' => 0.95,
-                    'maxOutputTokens' => 8192,
+                    'maxOutputTokens' => 16000,
                 ]
             ]);
-            
-            if ($response->successful()) {
-                $data = $response->json();
-                if (isset($data['candidates'][0]['content']['parts'][0]['text'])) {
-                    return [
-                        'success' => true,
-                        'text' => $data['candidates'][0]['content']['parts'][0]['text']
-                    ];
-                }
+
+            if (! $response->successful()) {
+                Log::error('Gemini API Error: ' . $response->body());
+                return ['success' => false, 'error' => match ($response->status()) {
+                    402 => 'رصيد Gemini نفد — اشحنه من AI Studio',
+                    404 => "النموذج {$model} غير متاح؛ غيّر GEMINI_MODEL",
+                    429 => 'تجاوزت حد الطلبات لدى Gemini، أعد المحاولة بعد قليل',
+                    default => 'خطأ من Gemini (' . $response->status() . '): ' . mb_substr($response->json('error.message') ?? '', 0, 200),
+                }];
             }
-            
-            Log::error('Gemini API Error: ' . $response->body());
-            
-            return ['success' => false, 'error' => 'خطأ في استدعاء API: ' . $response->status()];
+
+            Log::info('Gemini API usage', ['model' => $model] + (array) $response->json('usageMetadata'));
+
+            if ($block = $response->json('promptFeedback.blockReason')) {
+                return ['success' => false, 'error' => "حجب Gemini هذا النص (السبب: {$block}) — جرّب Claude"];
+            }
+
+            $candidate = $response->json('candidates.0');
+            if (($candidate['finishReason'] ?? null) === 'MAX_TOKENS') {
+                return ['success' => false, 'error' => 'النص الناتج تجاوز الحد الأقصى — اختر "ملفات متعددة" لمعالجة كل فصل وحده'];
+            }
+
+            // النماذج الحديثة قد تبدأ الرد بأجزاء "تفكير": نأخذ النص فقط
+            $text = collect($candidate['content']['parts'] ?? [])
+                ->reject(fn ($p) => $p['thought'] ?? false)
+                ->pluck('text')
+                ->implode('');
+
+            return trim($text) === ''
+                ? ['success' => false, 'error' => 'لم يُرجع Gemini أي نص']
+                : ['success' => true, 'text' => $text];
             
         } catch (\Exception $e) {
             Log::error('Gemini API Exception: ' . $e->getMessage());
@@ -672,13 +875,13 @@ class AiProcessorService
         }
         
         try {
-            Log::info('Calling Gemini API for book info extraction');
-            $response = $this->callGeminiAPI($extractionPrompt);
+            Log::info('Calling AI API for book info extraction');
+            $response = $this->callAiModel($extractionPrompt);
             
             if ($response['success']) {
                 $extractedText = $response['text'];
                 
-                Log::info('Gemini API response received', [
+                Log::info('AI API response received', [
                     'response_length' => strlen($extractedText),
                     'response_sample' => substr($extractedText, 0, 200)
                 ]);
@@ -746,7 +949,7 @@ class AiProcessorService
                 }
                 
             } else {
-                Log::warning('Gemini API failed, using manual extraction', [
+                Log::warning('AI API failed, using manual extraction', [
                     'error' => $response['error']
                 ]);
                 // Fallback to manual extraction

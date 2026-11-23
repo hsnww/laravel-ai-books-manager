@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 use App\Helpers\LanguageHelper;
 
 class Book extends Model
@@ -134,5 +135,25 @@ class Book extends Model
     public function blogArticles()
     {
         return $this->hasMany(BlogArticle::class);
+    }
+
+    /**
+     * أجزاء PDF الكتاب بعد تقسيمه (لقراءة النص بالذكاء الاصطناعي)
+     */
+    public function parts(): HasMany
+    {
+        return $this->hasMany(BookPart::class);
+    }
+
+    /** مسار ملف PDF الأصلي للكتاب على قرص public */
+    public static function sourcePdfPath(string $bookIdentify): string
+    {
+        return "uploads/{$bookIdentify}.pdf";
+    }
+
+    /** هل للكتاب ملف PDF أصلي؟ (شرط لظهور "معالجة PDF") */
+    public static function hasSourcePdf(string $bookIdentify): bool
+    {
+        return Storage::disk('public')->exists(self::sourcePdfPath($bookIdentify));
     }
 }

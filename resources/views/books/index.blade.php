@@ -53,10 +53,10 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between items-center py-4">
                 <div class="flex items-center">
-                    <a href="{{ route('home') }}" class="mr-4 p-2 rounded-full bg-blue-100 hover:bg-blue-200 transition duration-200">
+                    <a href="{{ route('home') }}" class="me-4 p-2 rounded-full bg-blue-100 hover:bg-blue-200 transition duration-200">
                         <i class="fas fa-arrow-left text-blue-600"></i>
                     </a>
-                    <i class="fas fa-brain text-blue-600 text-2xl mr-3"></i>
+                    <i class="fas fa-brain text-blue-600 text-2xl me-3"></i>
                     <div>
                         <h1 class="text-2xl font-bold text-gray-900">
                             {{ __('AI Books Manager') }}
@@ -68,25 +68,22 @@
                 <div class="flex items-center space-x-4 rtl:space-x-reverse">
                     <!-- Language Switcher -->
                     <div class="relative">
-                        <select id="language-switcher" class="bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            <option value="ar" {{ \App\Helpers\LanguageHelper::getCurrentLanguage() == 'ar' ? 'selected' : '' }}>العربية</option>
-                            <option value="en" {{ \App\Helpers\LanguageHelper::getCurrentLanguage() == 'en' ? 'selected' : '' }}>English</option>
-                        </select>
+                        <x-language-switcher />
                     </div>
                     
                     <!-- Navigation -->
                     @if (Route::has('login'))
                         <nav class="flex items-center space-x-4 rtl:space-x-reverse">
                             @auth
-                                <a href="{{ route('filament.admin.pages.dashboard') }}" 
+                                <a href="{{ route('dashboard') }}" 
                                    class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-200">
-                                    <i class="fas fa-tachometer-alt mr-2"></i>
+                                    <i class="fas fa-tachometer-alt me-2"></i>
                                     {{ __('Dashboard') }}
                                 </a>
                             @else
                                 <a href="{{ route('login') }}" 
                                    class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-200">
-                                    <i class="fas fa-sign-in-alt mr-2"></i>
+                                    <i class="fas fa-sign-in-alt me-2"></i>
                                     {{ __('Login') }}
                                 </a>
                             @endauth
@@ -108,86 +105,8 @@
         <!-- Books Grid -->
         @if($books->count() > 0)
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-                @foreach($books as $book)
-                    <div class="book-card bg-white rounded-lg shadow-md overflow-hidden">
-                        <div class="p-6">
-                            <div class="flex items-center justify-between mb-4">
-                                <div class="flex items-center">
-                                    <i class="fas fa-book text-blue-600 text-2xl mr-3"></i>
-                                    <div>
-                                        <h3 class="font-bold text-gray-900 text-lg">{{ $book->book_identify }}</h3>
-                                        <p class="text-sm text-gray-600">{{ __('Book ID') }}</p>
-                                    </div>
-                                </div>
-                                <div class="text-right">
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                        {{ $book->book_language ?? 'Unknown' }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            @if($book->bookInfos && $book->bookInfos->count() > 0)
-                                @php
-                                    // الحصول على معلومات الكتاب حسب لغة المتصفح
-                                    $currentLocale = \App\Helpers\LanguageHelper::getCurrentLanguage();
-                                    $preferredLanguage = $currentLocale === 'ar' ? 'Arabic' : 'English';
-                                    
-                                    // البحث عن معلومات الكتاب باللغة المفضلة
-                                    $bookInfo = $book->bookInfos->where('language', $preferredLanguage)->first();
-                                    
-                                    // إذا لم يتم العثور على معلومات باللغة المفضلة، استخدم أول مدخل متوفر
-                                    if (!$bookInfo) {
-                                        $bookInfo = $book->bookInfos->first();
-                                    }
-                                @endphp
-                                
-                                @if($bookInfo)
-                                    <div class="space-y-2 mb-4">
-                                        <div>
-                                            <h4 class="font-semibold text-gray-900">{{ __('Title') }}:</h4>
-                                            <p class="text-sm text-gray-600">{{ $bookInfo->title }}</p>
-                                        </div>
-                                        <div>
-                                            <h4 class="font-semibold text-gray-900">{{ __('Author') }}:</h4>
-                                            <p class="text-sm text-gray-600">{{ $bookInfo->author }}</p>
-                                        </div>
-                                        <div>
-                                            <h4 class="font-semibold text-gray-900">{{ __('Language') }}:</h4>
-                                            <p class="text-sm text-gray-600">{{ $bookInfo->language }}</p>
-                                        </div>
-                                    </div>
-                                @endif
-                            @endif
-
-                            <div class="flex items-center justify-between text-sm text-gray-500 mb-4">
-                                <span>
-                                    <i class="fas fa-calendar mr-1"></i>
-                                    {{ $book->created_at->format('M d, Y') }}
-                                </span>
-                                @if($book->user)
-                                    <span>
-                                        <i class="fas fa-user mr-1"></i>
-                                        {{ $book->user->name }}
-                                    </span>
-                                @endif
-                            </div>
-
-                            <div class="flex space-x-2 rtl:space-x-reverse">
-                                <a href="{{ route('books.show', $book->book_identify) }}" 
-                                   class="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-center py-2 px-4 rounded-lg transition duration-200">
-                                    <i class="fas fa-eye mr-2"></i>
-                                    {{ __('View') }}
-                                </a>
-                                @auth
-                                    <a href="{{ route('ai-processor.show', $book->book_identify) }}" 
-                                       class="flex-1 bg-green-600 hover:bg-green-700 text-white text-center py-2 px-4 rounded-lg transition duration-200">
-                                        <i class="fas fa-cogs mr-2"></i>
-                                        {{ __('Process') }}
-                                    </a>
-                                @endauth
-                            </div>
-                        </div>
-                    </div>
+                @foreach($cards as $card)
+                    <x-book-card :card="$card" />
                 @endforeach
             </div>
 
@@ -250,13 +169,7 @@
     </main>
 
     <!-- Footer -->
-    <footer class="bg-white border-t border-gray-200 mt-12">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <div class="text-center text-gray-600">
-                <p>&copy; {{ date('Y') }} {{ __('AI Books Manager') }}. {{ __('All rights reserved.') }}</p>
-            </div>
-        </div>
-    </footer>
+    <x-site-footer />
 
     <script>
         // Language switcher
