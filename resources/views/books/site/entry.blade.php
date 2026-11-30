@@ -88,6 +88,12 @@
                 {!! $contentHtml !!}
             </div>
 
+            {{-- هل كان الملخص (أو النقاط) مفيدًا؟ --}}
+            <div class="mt-6 rounded-xl bg-white ring-1 ring-stone-200 px-4 py-3">
+                <x-star-rating :book="$book" :kind="$kind" :language="$language" :chapter="$chapter->number"
+                               :label="$kind === 'summary' ? __('Was this summary useful?') : __('Were these key points useful?')" />
+            </div>
+
             @include('books.site.partials.rights')
 
             <!-- التنقل -->

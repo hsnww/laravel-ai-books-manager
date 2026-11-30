@@ -13,7 +13,7 @@
         <li><strong>بيانات الحساب:</strong> الاسم والبريد الإلكتروني وكلمة المرور (تُحفظ مشفّرة ولا يمكن لأحد قراءتها)، عند إنشائك حسابًا.</li>
         <li><strong>الملفات المرفوعة:</strong> ملفات الكتب (PDF أو نصوص) التي يرفعها المخوَّلون من إدارة الموقع، وما ينتج عن معالجتها.</li>
         <li><strong>بيانات تقنية:</strong> عنوان IP ونوع المتصفح ووقت الزيارة وسجلات الأخطاء، لتشغيل الموقع وحمايته.</li>
-        <li><strong>ملفات تعريف الارتباط (Cookies):</strong> نستخدم ملفات ضرورية: جلسة الدخول، والحماية من الطلبات المزوّرة، وتذكّر لغة الواجهة. ونستخدم Google Analytics لمعرفة أي الكتب واللغات يطلبها القراء أكثر، وهو يضع ملفات تعريف تحليلية تستطيع رفضها من الشريط الذي يظهر في أول زيارة، وهي موقوفة افتراضيًا لزوار أوروبا حتى يوافقوا. لا نستخدم ملفات إعلانية.</li>
+        <li><strong>ملفات تعريف الارتباط (Cookies):</strong> نستخدم ملفات ضرورية: جلسة الدخول، والحماية من الطلبات المزوّرة، وتذكّر لغة الواجهة، ومعرّفًا عشوائيًا للجهاز يحفظ تقييماتك بالنجوم حتى تعدّلها ولا تتكرر (لا يحوي أي بيانات عنك). ونستخدم Google Analytics لمعرفة أي الكتب واللغات يطلبها القراء أكثر، وهو يضع ملفات تعريف تحليلية تستطيع رفضها من الشريط الذي يظهر في أول زيارة، وهي موقوفة افتراضيًا لزوار أوروبا حتى يوافقوا. لا نستخدم ملفات إعلانية.</li>
     </ul>
 
     <h2>كيف نستخدم البيانات</h2>
@@ -60,7 +60,7 @@
         <li><strong>Account data:</strong> your name, email address and password (stored hashed, unreadable by anyone) when you create an account.</li>
         <li><strong>Uploaded files:</strong> book files (PDF or text) uploaded by authorised site staff, and the results of processing them.</li>
         <li><strong>Technical data:</strong> IP address, browser type, visit time and error logs, to run and protect the site.</li>
-        <li><strong>Cookies:</strong> essential ones for your login session, protection against forged requests, and your interface language. We also use Google Analytics to learn which books and languages readers want most; it sets analytics cookies that you can decline from the banner shown on your first visit, and they are off by default for visitors in Europe until they agree. No advertising cookies.</li>
+        <li><strong>Cookies:</strong> essential ones for your login session, protection against forged requests, your interface language, and a random device ID that keeps your star ratings so you can change them and they are not counted twice (it holds no information about you). We also use Google Analytics to learn which books and languages readers want most; it sets analytics cookies that you can decline from the banner shown on your first visit, and they are off by default for visitors in Europe until they agree. No advertising cookies.</li>
     </ul>
 
     <h2>How we use data</h2>

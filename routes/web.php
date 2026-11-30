@@ -19,6 +19,10 @@ Route::post('/contact', [App\Http\Controllers\ContactController::class, 'store']
 Route::post('/newsletter', [App\Http\Controllers\NewsletterController::class, 'store'])->middleware('throttle:6,10')->name('newsletter.store');
 Route::get('/newsletter/confirm/{subscriber}', [App\Http\Controllers\NewsletterController::class, 'confirm'])->middleware('signed')->name('newsletter.confirm');
 
+// التقييم بالنجوم (للجميع، تقييم لكل جهاز)، والتعليقات (للمسجلين المؤكَّدين)
+Route::post('/ratings', [App\Http\Controllers\RatingController::class, 'store'])->middleware('throttle:30,1')->name('ratings.store');
+Route::post('/comments', [App\Http\Controllers\CommentController::class, 'store'])->middleware(['auth', 'verified', 'throttle:5,10'])->name('comments.store');
+
 // Book Routes
 // تثبيت كتاب للمستخدم المسجل (وصول سريع)
 Route::post('/book-pins/{bookIdentify}', [App\Http\Controllers\BookPinController::class, 'toggle'])

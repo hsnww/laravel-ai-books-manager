@@ -173,7 +173,7 @@ class BookBatchController extends Controller
             'types' => ['required', 'array', 'min:1'],
             'types.*' => ['in:' . implode(',', BatchPlanner::allTypes())],
             'primary_language' => ['required', 'in:' . implode(',', $languages)],
-            'languages' => ['nullable', 'array', 'max:16'],
+            'languages' => ['nullable', 'array', 'max:' . count($languages)],
             'languages.*' => ['in:' . implode(',', $languages)],
             'files' => ['nullable', 'array'],
             'files.*' => ['string', 'max:255'],

@@ -41,7 +41,7 @@ class HomeController extends Controller
 
         // Get statistics
         $totalFiles = \App\Models\FileManager::count();
-        $supportedLanguages = 16; // Number of supported languages
+        $supportedLanguages = count($this->site->knownLanguages());
         $processingTypes = 5; // Number of processing types
 
         $cards = $this->site->cards($books, App::getLocale());

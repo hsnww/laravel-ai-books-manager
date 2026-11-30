@@ -354,6 +354,7 @@ class AiProcessorService
                 'urdu' => 'english', // Use English prompt for Urdu processing
                 'hindi' => 'english', // Use English prompt for Hindi processing
                 'bengali' => 'english', // Use English prompt for Bengali processing
+                'indonesian' => 'english', // Use English prompt for Indonesian processing
             ];
             
             $promptLanguage = $languageMap[$targetLanguageLower] ?? 'english';
@@ -1870,7 +1871,7 @@ class AiProcessorService
         $languages = [
             'English', 'Arabic', 'French', 'Spanish', 'German', 'Italian',
             'Portuguese', 'Russian', 'Chinese', 'Japanese', 'Korean', 'Turkish',
-            'Persian', 'Urdu', 'Hindi', 'Bengali'
+            'Persian', 'Urdu', 'Hindi', 'Bengali', 'Indonesian'
         ];
         
         $result = [];

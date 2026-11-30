@@ -70,7 +70,8 @@ class LanguageHelper
             'fa' => 'فارسی',
             'ur' => 'اردو',
             'hi' => 'हिन्दी',
-            'bn' => 'বাংলা'
+            'bn' => 'বাংলা',
+            'id' => 'Bahasa Indonesia'
         ];
         
         return $languages[$language] ?? $language;
@@ -123,9 +124,9 @@ class LanguageHelper
             // أسماء إنجليزية
             'Arabic', 'English', 'French', 'Spanish', 'German', 'Italian',
             'Portuguese', 'Russian', 'Chinese', 'Japanese', 'Korean', 'Turkish',
-            'Persian', 'Urdu', 'Hindi', 'Bengali',
+            'Persian', 'Urdu', 'Hindi', 'Bengali', 'Indonesian',
             // رموز مختصرة
-            'ar', 'en', 'fr', 'es', 'de', 'it', 'pt', 'ru', 'zh', 'ja', 'ko', 'tr', 'fa', 'ur', 'hi', 'bn'
+            'ar', 'en', 'fr', 'es', 'de', 'it', 'pt', 'ru', 'zh', 'ja', 'ko', 'tr', 'fa', 'ur', 'hi', 'bn', 'id'
         ];
         
         return in_array($language, $supportedLanguages);
@@ -166,7 +167,8 @@ class LanguageHelper
                 'fa' => 'الفارسية',
                 'ur' => 'الأردية',
                 'hi' => 'الهندية',
-                'bn' => 'البنغالية'
+                'bn' => 'البنغالية',
+                'id' => 'الإندونيسية'
             ];
             return $arabicNames[$language] ?? $language;
         } else {
@@ -186,7 +188,8 @@ class LanguageHelper
                 'fa' => 'Persian',
                 'ur' => 'Urdu',
                 'hi' => 'Hindi',
-                'bn' => 'Bengali'
+                'bn' => 'Bengali',
+                'id' => 'Indonesian'
             ];
             return $englishNames[$language] ?? $language;
         }
@@ -219,7 +222,8 @@ class LanguageHelper
             'الفارسية' => 'Persian',
             'الأردية' => 'Urdu',
             'الهندية' => 'Hindi',
-            'البنغالية' => 'Bengali'
+            'البنغالية' => 'Bengali',
+            'الإندونيسية' => 'Indonesian'
         ];
         
         $normalizedLanguage = $languageMapping[$language] ?? $language;
@@ -273,7 +277,8 @@ class LanguageHelper
             'Persian' => 'فارسی',
             'Urdu' => 'اردو',
             'Hindi' => 'हिन्दी',
-            'Bengali' => 'বাংলা'
+            'Bengali' => 'বাংলা',
+            'Indonesian' => 'Bahasa Indonesia'
         ];
     }
 
@@ -298,7 +303,8 @@ class LanguageHelper
             'الفارسية' => 'Persian',
             'الأردية' => 'Urdu',
             'الهندية' => 'Hindi',
-            'البنغالية' => 'Bengali'
+            'البنغالية' => 'Bengali',
+            'الإندونيسية' => 'Indonesian'
         ]);
         
         return $reverseMapping[$language] ?? $language;
@@ -314,12 +320,12 @@ class LanguageHelper
             'الإسبانية' => 'Spanish', 'الألمانية' => 'German', 'الإيطالية' => 'Italian',
             'البرتغالية' => 'Portuguese', 'الروسية' => 'Russian', 'الصينية' => 'Chinese',
             'اليابانية' => 'Japanese', 'الكورية' => 'Korean', 'التركية' => 'Turkish',
-            'الفارسية' => 'Persian', 'الأردية' => 'Urdu', 'الهندية' => 'Hindi', 'البنغالية' => 'Bengali',
+            'الفارسية' => 'Persian', 'الأردية' => 'Urdu', 'الهندية' => 'Hindi', 'البنغالية' => 'Bengali', 'الإندونيسية' => 'Indonesian',
             'Arabic' => 'Arabic', 'English' => 'English', 'French' => 'French', 'Spanish' => 'Spanish',
             'German' => 'German', 'Italian' => 'Italian', 'Portuguese' => 'Portuguese',
             'Russian' => 'Russian', 'Chinese' => 'Chinese', 'Japanese' => 'Japanese',
             'Korean' => 'Korean', 'Turkish' => 'Turkish', 'Persian' => 'Persian',
-            'Urdu' => 'Urdu', 'Hindi' => 'Hindi', 'Bengali' => 'Bengali'
+            'Urdu' => 'Urdu', 'Hindi' => 'Hindi', 'Bengali' => 'Bengali', 'Indonesian' => 'Indonesian'
         ];
         
         return $languageMapping[$language] ?? $language;
@@ -346,7 +352,8 @@ class LanguageHelper
             'Persian' => 'فارسی',
             'Urdu' => 'اردو',
             'Hindi' => 'हिन्दी',
-            'Bengali' => 'বাংলা'
+            'Bengali' => 'বাংলা',
+            'Indonesian' => 'Bahasa Indonesia'
         ];
     }
 

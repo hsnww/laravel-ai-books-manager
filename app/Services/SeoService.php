@@ -138,6 +138,7 @@ class SeoService
             'ar' => 'ar_AR', 'en' => 'en_US', 'fr' => 'fr_FR', 'es' => 'es_ES', 'de' => 'de_DE',
             'it' => 'it_IT', 'pt' => 'pt_PT', 'ru' => 'ru_RU', 'zh' => 'zh_CN', 'ja' => 'ja_JP',
             'ko' => 'ko_KR', 'tr' => 'tr_TR', 'fa' => 'fa_IR', 'ur' => 'ur_PK', 'hi' => 'hi_IN', 'bn' => 'bn_BD',
+            'id' => 'id_ID',
         ][$code] ?? $code;
     }
 }

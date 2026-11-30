@@ -22,6 +22,7 @@ class LanguageDetector
         'German' => ['der', 'die', 'und', 'das', 'ist', 'nicht', 'ein', 'eine', 'mit', 'auf', 'den', 'sich', 'zu', 'auch'],
         'Italian' => ['il', 'di', 'che', 'e', 'la', 'per', 'non', 'una', 'sono', 'gli', 'del', 'della', 'con', 'si'],
         'Portuguese' => ['o', 'de', 'que', 'e', 'do', 'da', 'em', 'um', 'para', 'não', 'uma', 'os', 'com', 'se'],
+        'Indonesian' => ['yang', 'dan', 'di', 'ini', 'itu', 'dengan', 'untuk', 'tidak', 'dari', 'dalam', 'akan', 'pada', 'juga', 'ke'],
         'Turkish' => ['ve', 'bir', 'bu', 'da', 'de', 'için', 'ile', 'olarak', 'çok', 'daha', 'gibi', 'ama', 'ne', 'mi'],
     ];
 
@@ -58,7 +59,7 @@ class LanguageDetector
 
         return match ($script) {
             'Arabic' => $this->byWords($text, ['Arabic', 'Persian', 'Urdu']) ?? 'Arabic',
-            'Latin' => $this->byWords($text, ['English', 'French', 'Spanish', 'German', 'Italian', 'Portuguese', 'Turkish']),
+            'Latin' => $this->byWords($text, ['English', 'French', 'Spanish', 'German', 'Italian', 'Portuguese', 'Turkish', 'Indonesian']),
             default => $script,
         };
     }

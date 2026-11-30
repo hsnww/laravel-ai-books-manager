@@ -108,6 +108,10 @@
                 </div>
             @endforeach
         </dl>
+        {{-- تقييم الكتاب (للجميع، تقييم لكل جهاز) --}}
+        <div class="-mt-2 mb-8 bg-white rounded-xl ring-1 ring-stone-200 px-4 py-3">
+            <x-star-rating :book="$book" kind="book" :label="__('Rate this book')" />
+        </div>
     </section>
 
     <!-- لمن هذا الكتاب؟ -->
@@ -183,4 +187,7 @@
             </div>
         </section>
     @endif
+
+    <!-- تعليقات القراء -->
+    <x-book-comments :book="$book" :language="$language" class="max-w-4xl mx-auto px-4 pb-16" />
 @endsection

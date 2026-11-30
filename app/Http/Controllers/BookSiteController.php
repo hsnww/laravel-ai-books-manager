@@ -81,6 +81,10 @@ class BookSiteController extends Controller
                 'publisher' => $book->publisher ? ['@type' => 'Organization', 'name' => $book->publisher] : null,
                 'datePublished' => $book->publication_year ? (string) $book->publication_year : null,
                 'copyrightNotice' => $book->fullTextPublic() ? null : __('Summaries and reviews only; the full text is protected by copyright.'),
+                // نجوم في نتائج البحث: من 3 تقييمات فأكثر فقط
+                'aggregateRating' => ($r = app(\App\Services\RatingService::class)->summary($book->id, 'book', null, null))['count'] >= 3
+                    ? ['@type' => 'AggregateRating', 'ratingValue' => $r['average'], 'ratingCount' => $r['count'], 'bestRating' => 5, 'worstRating' => 1]
+                    : null,
             ]),
             'modified' => $chapters->max('updated_at'),
         ]);

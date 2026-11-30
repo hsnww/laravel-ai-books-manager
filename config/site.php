@@ -35,7 +35,7 @@ return [
     'policies_updated' => '2026-11-30',
 
     // لغات النشرة البريدية: قائمة لكل لغة في Brevo (تُنشأ آليًا عند أول مشترك)
-    'newsletter_languages' => ['Arabic', 'English', 'French', 'Spanish', 'Turkish', 'Urdu', 'Russian'],
+    'newsletter_languages' => ['Arabic', 'English', 'French', 'Spanish', 'Turkish', 'Urdu', 'Indonesian', 'Russian'],
 
     // Google Analytics 4 (G-...): يُغيَّر من "إعدادات الموقع"، ويعمل في الإنتاج فقط
     'ga_measurement_id' => env('GA_MEASUREMENT_ID'),

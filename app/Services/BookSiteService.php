@@ -34,6 +34,7 @@ class BookSiteService
         'de' => 'German', 'it' => 'Italian', 'pt' => 'Portuguese', 'ru' => 'Russian',
         'zh' => 'Chinese', 'ja' => 'Japanese', 'ko' => 'Korean', 'tr' => 'Turkish',
         'fa' => 'Persian', 'ur' => 'Urdu', 'hi' => 'Hindi', 'bn' => 'Bengali',
+        'id' => 'Indonesian',
     ];
 
     private const NATIVE_NAMES = [
@@ -41,6 +42,7 @@ class BookSiteService
         'German' => 'Deutsch', 'Italian' => 'Italiano', 'Portuguese' => 'Português', 'Russian' => 'Русский',
         'Chinese' => '中文', 'Japanese' => '日本語', 'Korean' => '한국어', 'Turkish' => 'Türkçe',
         'Persian' => 'فارسی', 'Urdu' => 'اردو', 'Hindi' => 'हिन्दी', 'Bengali' => 'বাংলা',
+        'Indonesian' => 'Bahasa Indonesia',
     ];
 
     /** @var array<string, Collection> */

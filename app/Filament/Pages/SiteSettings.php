@@ -51,7 +51,8 @@ class SiteSettings extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->form->fill(collect(self::keys())->mapWithKeys(fn ($k) => [$k => SiteSetting::value($k)])->all());
+        $this->form->fill(collect(self::keys())->mapWithKeys(fn ($k) => [$k => SiteSetting::value($k)])->all()
+            + ['comments_require_approval' => \App\Models\Comment::requiresApproval()]);
     }
 
     /** name_ar, name_en, tagline_ar, ... ثم الإعدادات العامة (غير المرتبطة بلغة) */
@@ -102,6 +103,12 @@ class SiteSettings extends Page implements HasForms
                     ->hiddenLabel()
                     ->content(__('Leave a field empty to use the default shown in it. A language without a value uses English.')),
                 Forms\Components\Tabs::make('languages')->tabs($tabs),
+                Forms\Components\Section::make(__('Readers\' comments'))
+                    ->schema([
+                        Forms\Components\Toggle::make('comments_require_approval')
+                            ->label(__('Review comments before publishing'))
+                            ->helperText(__('On: new comments wait in Dashboard → Comments until you approve them. Off: they appear immediately, and you can still hide or delete them.')),
+                    ]),
                 Forms\Components\Section::make(__('Statistics'))
                     ->schema([
                         Forms\Components\TextInput::make('ga_measurement_id')
@@ -127,7 +134,8 @@ class SiteSettings extends Page implements HasForms
     public function save(): void
     {
         $data = $this->form->getState();
-        SiteSetting::saveMany(collect(self::keys())->mapWithKeys(fn ($k) => [$k => $data[$k] ?? null])->all());
+        SiteSetting::saveMany(collect(self::keys())->mapWithKeys(fn ($k) => [$k => $data[$k] ?? null])->all()
+            + ['comments_require_approval' => ! empty($data['comments_require_approval']) ? '1' : '0']);
 
         Notification::make()->title(__('Site settings saved.'))->success()->send();
     }
