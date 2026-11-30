@@ -54,10 +54,10 @@ class SiteSettings extends Page implements HasForms
         $this->form->fill(collect(self::keys())->mapWithKeys(fn ($k) => [$k => SiteSetting::value($k)])->all());
     }
 
-    /** name_ar, name_en, tagline_ar, ... */
+    /** name_ar, name_en, tagline_ar, ... ثم الإعدادات العامة (غير المرتبطة بلغة) */
     public static function keys(): array
     {
-        $keys = [];
+        $keys = ['ga_measurement_id'];
         foreach (Site::FIELDS as $field) {
             foreach (array_keys(Site::LOCALES) as $locale) {
                 $keys[] = "{$field}_{$locale}";
@@ -102,6 +102,17 @@ class SiteSettings extends Page implements HasForms
                     ->hiddenLabel()
                     ->content(__('Leave a field empty to use the default shown in it. A language without a value uses English.')),
                 Forms\Components\Tabs::make('languages')->tabs($tabs),
+                Forms\Components\Section::make(__('Statistics'))
+                    ->schema([
+                        Forms\Components\TextInput::make('ga_measurement_id')
+                            ->label(__('Google Analytics measurement ID'))
+                            ->helperText(__('Starts with G-. Works on the live site only, and visits by book managers are not counted. Leave empty to stop Analytics.'))
+                            ->placeholder(config('site.ga_measurement_id') ?: 'G-XXXXXXXXXX')
+                            ->extraInputAttributes(['dir' => 'ltr'])
+                            ->regex('/^\s*G-[A-Z0-9]{4,20}\s*$/i')
+                            ->dehydrateStateUsing(fn ($state) => $state ? strtoupper(trim($state)) : null)
+                            ->maxLength(30),
+                    ]),
             ])
             ->statePath('data');
     }

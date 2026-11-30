@@ -13,7 +13,7 @@
         <li><strong>بيانات الحساب:</strong> الاسم والبريد الإلكتروني وكلمة المرور (تُحفظ مشفّرة ولا يمكن لأحد قراءتها)، عند إنشائك حسابًا.</li>
         <li><strong>الملفات المرفوعة:</strong> ملفات الكتب (PDF أو نصوص) التي يرفعها المخوَّلون من إدارة الموقع، وما ينتج عن معالجتها.</li>
         <li><strong>بيانات تقنية:</strong> عنوان IP ونوع المتصفح ووقت الزيارة وسجلات الأخطاء، لتشغيل الموقع وحمايته.</li>
-        <li><strong>ملفات تعريف الارتباط (Cookies):</strong> نستخدم ملفات ضرورية فقط: جلسة الدخول، والحماية من الطلبات المزوّرة، وتذكّر لغة الواجهة. لا نستخدم ملفات إعلانية ولا أدوات تتبّع من أطراف ثالثة.</li>
+        <li><strong>ملفات تعريف الارتباط (Cookies):</strong> نستخدم ملفات ضرورية: جلسة الدخول، والحماية من الطلبات المزوّرة، وتذكّر لغة الواجهة. ونستخدم Google Analytics لمعرفة أي الكتب واللغات يطلبها القراء أكثر، وهو يضع ملفات تعريف تحليلية تستطيع رفضها من الشريط الذي يظهر في أول زيارة، وهي موقوفة افتراضيًا لزوار أوروبا حتى يوافقوا. لا نستخدم ملفات إعلانية.</li>
     </ul>
 
     <h2>كيف نستخدم البيانات</h2>
@@ -28,7 +28,7 @@
     <p>لإعداد الملخصات والترجمات والمقالات، تُرسَل نصوص الكتب (لا بيانات حسابك) إلى مزوّدي خدمات الذكاء الاصطناعي: <strong>Anthropic</strong> (نموذج Claude) و<strong>Google</strong> (نموذج Gemini)، وتخضع هناك لسياسات الخصوصية الخاصة بكل منهما. لا يرسل الموقع إليهم أي بيانات شخصية عن الزوار.</p>
 
     <h2>خدمات خارجية</h2>
-    <p>تُحمَّل الخطوط والأيقونات من خدمات خارجية: خطوط Google (fonts.googleapis.com و fonts.gstatic.com) والأيقونات من cdnjs.cloudflare.com، فيصلها عنوان IP لجهازك عند تحميل الصفحة كما في أي موقع يستخدمها.</p>
+    <p>تُحمَّل الخطوط والأيقونات من خدمات خارجية: خطوط Google (fonts.googleapis.com و fonts.gstatic.com) والأيقونات من cdnjs.cloudflare.com، فيصلها عنوان IP لجهازك عند تحميل الصفحة كما في أي موقع يستخدمها. وتُرسَل إحصاءات الزيارات إلى Google Analytics (googletagmanager.com) ما لم ترفضها، ولا تُحسب زيارات مديري الموقع.</p>
 
     <h2>مشاركة البيانات</h2>
     <p>لا نشارك بياناتك إلا مع مزوّدي الخدمات اللازمين لتشغيل الموقع (الاستضافة، البريد الإلكتروني، الذكاء الاصطناعي) وبقدر الحاجة، أو إذا ألزمنا بذلك نظام أو جهة مختصة.</p>
@@ -60,7 +60,7 @@
         <li><strong>Account data:</strong> your name, email address and password (stored hashed, unreadable by anyone) when you create an account.</li>
         <li><strong>Uploaded files:</strong> book files (PDF or text) uploaded by authorised site staff, and the results of processing them.</li>
         <li><strong>Technical data:</strong> IP address, browser type, visit time and error logs, to run and protect the site.</li>
-        <li><strong>Cookies:</strong> only essential ones: your login session, protection against forged requests, and your interface language. No advertising cookies and no third-party trackers.</li>
+        <li><strong>Cookies:</strong> essential ones for your login session, protection against forged requests, and your interface language. We also use Google Analytics to learn which books and languages readers want most; it sets analytics cookies that you can decline from the banner shown on your first visit, and they are off by default for visitors in Europe until they agree. No advertising cookies.</li>
     </ul>
 
     <h2>How we use data</h2>
@@ -75,7 +75,7 @@
     <p>To prepare summaries, translations and articles, book texts (not your account data) are sent to AI providers: <strong>Anthropic</strong> (Claude) and <strong>Google</strong> (Gemini), where they are subject to each provider's privacy policy. The site sends them no personal data about visitors.</p>
 
     <h2>Third-party services</h2>
-    <p>Fonts and icons are loaded from external services: Google Fonts (fonts.googleapis.com and fonts.gstatic.com) and icons from cdnjs.cloudflare.com, which receive your device's IP address when a page loads, as on any site that uses them.</p>
+    <p>Fonts and icons are loaded from external services: Google Fonts (fonts.googleapis.com and fonts.gstatic.com) and icons from cdnjs.cloudflare.com, which receive your device's IP address when a page loads, as on any site that uses them. Visit statistics are sent to Google Analytics (googletagmanager.com) unless you decline them; visits by site managers are not counted.</p>
 
     <h2>Sharing</h2>
     <p>We share data only with the service providers needed to run the site (hosting, email, AI), as far as needed, or when required by law or a competent authority.</p>

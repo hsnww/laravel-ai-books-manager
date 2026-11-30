@@ -32,5 +32,8 @@ return [
     'jurisdiction' => env('SITE_JURISDICTION'),
 
     // تاريخ آخر تحديث للسياسات (يُعرض أعلاها)
-    'policies_updated' => '2026-11-25',
+    'policies_updated' => '2026-11-30',
+
+    // Google Analytics 4 (G-...): يُغيَّر من "إعدادات الموقع"، ويعمل في الإنتاج فقط
+    'ga_measurement_id' => env('GA_MEASUREMENT_ID'),
 ];

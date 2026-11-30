@@ -33,6 +33,21 @@ class Site
         return self::pick('description', $locale);
     }
 
+    /**
+     * معرّف Google Analytics (G-...) إن كان مضبوطًا وصالحًا، وفي الإنتاج فقط:
+     * زيارات التطوير لا تختلط بإحصاءات الموقع الحقيقية.
+     */
+    public static function gaId(): ?string
+    {
+        if (! App::environment('production')) {
+            return null;
+        }
+
+        $id = strtoupper(trim((string) (SiteSetting::value('ga_measurement_id') ?? config('site.ga_measurement_id'))));
+
+        return preg_match('/^G-[A-Z0-9]{4,20}$/', $id) ? $id : null;
+    }
+
     private static function pick(string $field, ?string $locale): string
     {
         $locale = strtolower(substr($locale ?? App::getLocale(), 0, 2));
