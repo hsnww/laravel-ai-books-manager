@@ -37,7 +37,7 @@
             <p>{{ __('For any question about this page, or to exercise your rights, write to:') }}
                 <a href="mailto:{{ $email }}" class="text-blue-700 underline" dir="ltr">{{ $email }}</a></p>
         @else
-            <p>{{ __('For any question about this page, contact the site administration.') }}</p>
+            <p>{{ __('For any question about this page, use the') }} <a href="{{ route('contact') }}" class="text-blue-700 underline">{{ __('contact form') }}</a>.</p>
         @endif
     </article>
 

@@ -13,6 +13,12 @@ Route::get('/books', [App\Http\Controllers\HomeController::class, 'books'])->nam
 Route::view('/privacy', 'pages.privacy')->name('privacy');
 Route::view('/terms', 'pages.terms')->name('terms');
 
+// تواصل معنا، والقائمة البريدية (تأكيد مزدوج ثم Brevo)
+Route::get('/contact', [App\Http\Controllers\ContactController::class, 'show'])->name('contact');
+Route::post('/contact', [App\Http\Controllers\ContactController::class, 'store'])->middleware('throttle:5,10')->name('contact.store');
+Route::post('/newsletter', [App\Http\Controllers\NewsletterController::class, 'store'])->middleware('throttle:6,10')->name('newsletter.store');
+Route::get('/newsletter/confirm/{subscriber}', [App\Http\Controllers\NewsletterController::class, 'confirm'])->middleware('signed')->name('newsletter.confirm');
+
 // Book Routes
 // تثبيت كتاب للمستخدم المسجل (وصول سريع)
 Route::post('/book-pins/{bookIdentify}', [App\Http\Controllers\BookPinController::class, 'toggle'])

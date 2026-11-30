@@ -28,6 +28,7 @@ class PasswordResetLinkController extends Controller
     {
         $request->validate([
             'email' => ['required', 'email'],
+            'g-recaptcha-response' => [new \App\Rules\Recaptcha('password_reset')],
         ]);
 
         // We will send the password reset link to this user. Once we have attempted

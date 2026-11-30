@@ -80,6 +80,7 @@
                 <form method="POST" action="{{ route('password.email') }}" class="space-y-6"
                       onsubmit="const b = this.querySelector('button[type=submit]'); if (b.disabled) return false; b.disabled = true; b.classList.add('opacity-60', 'cursor-not-allowed');">
                     @csrf
+                    <x-recaptcha action="password_reset" :show-error="true" />
 
                     <!-- Email Address -->
                     <div>

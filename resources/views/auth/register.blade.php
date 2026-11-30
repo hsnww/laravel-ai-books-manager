@@ -77,6 +77,7 @@
 
                 <form method="POST" action="{{ route('register') }}" class="space-y-6">
                     @csrf
+                    <x-recaptcha action="register" :show-error="true" />
 
                     <!-- Name -->
                     <div>

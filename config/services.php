@@ -86,6 +86,19 @@ return [
         'cover_effort' => env('ANTHROPIC_COVER_EFFORT', 'low'),
     ],
 
+    // Google reCAPTCHA v3 (غير مرئي) لنماذج الموقع: بلا مفاتيح لا يعمل (التطوير المحلي)
+    'recaptcha' => [
+        'site_key' => env('RECAPTCHA_SITE_KEY'),
+        'secret_key' => env('RECAPTCHA_SECRET_KEY'),
+        'min_score' => env('RECAPTCHA_MIN_SCORE', 0.5),
+    ],
+
+    // Brevo: القائمة البريدية (مفتاح API، غير مفتاح SMTP). القوائم تُنشأ آليًا: قائمة لكل لغة
+    'brevo' => [
+        'api_key' => env('BREVO_API_KEY'),
+        'folder' => env('BREVO_FOLDER', 'Nibras Books'),
+    ],
+
     // مُفسّر Python المستخدم لاستخراج نص PDF (scripts/simple_extract.py)
     'python' => [
         'binary' => env('PYTHON_BIN', PHP_OS_FAMILY === 'Windows' ? 'py' : 'python3'),

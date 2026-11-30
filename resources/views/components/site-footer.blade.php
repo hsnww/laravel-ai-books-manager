@@ -12,6 +12,17 @@
     ];
 @endphp
 <footer {{ $attributes->class('bg-stone-900 text-stone-300 mt-auto') }}>
+    {{-- النشرة البريدية --}}
+    <div class="border-b border-stone-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid gap-4 lg:grid-cols-2 lg:items-center">
+            <div>
+                <h2 class="text-lg font-semibold text-white"><i class="fas fa-envelope-open-text me-2 text-amber-400"></i>{{ __('The newsletter') }}</h2>
+                <p class="mt-1 text-sm text-stone-400">{{ __('New books and summaries in your language, once or twice a month. No spam.') }}</p>
+            </div>
+            <x-newsletter-form />
+        </div>
+    </div>
+
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
         {{-- عن الموقع --}}
         <div>
@@ -43,7 +54,7 @@
             <ul class="mt-3 space-y-2 text-sm">
                 <li><a href="{{ route('privacy') }}" class="hover:text-white"><i class="fas fa-user-shield w-5 text-stone-500"></i>{{ __('Privacy policy') }}</a></li>
                 <li><a href="{{ route('terms') }}" class="hover:text-white"><i class="fas fa-file-contract w-5 text-stone-500"></i>{{ __('Terms of use') }}</a></li>
-                <li><a href="#" class="hover:text-white"><i class="fas fa-envelope w-5 text-stone-500"></i>{{ __('Contact us') }}</a></li>
+                <li><a href="{{ route('contact') }}" class="hover:text-white"><i class="fas fa-envelope w-5 text-stone-500"></i>{{ __('Contact us') }}</a></li>
                 <li><a href="{{ route('sitemap') }}" class="hover:text-white"><i class="fas fa-sitemap w-5 text-stone-500"></i>{{ __('Sitemap') }}</a></li>
             </ul>
         </nav>
@@ -69,5 +80,15 @@
             <p>&copy; {{ date('Y') }} {{ \App\Support\Site::name() }}. {{ __('All rights reserved.') }}</p>
             <p>{{ __('Built with Laravel · Texts processed with Claude and Gemini') }}</p>
         </div>
+        {{-- مطلوبة من Google بدل شارة reCAPTCHA العائمة المخفية --}}
+        @if (\App\Rules\Recaptcha::enabled())
+            <p class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-5 -mt-2 text-[11px] text-stone-600">
+                {{ __('This site is protected by reCAPTCHA, and the Google') }}
+                <a href="https://policies.google.com/privacy" class="underline hover:text-stone-400" rel="noopener" target="_blank">{{ __('Privacy Policy') }}</a>
+                {{ __('and') }}
+                <a href="https://policies.google.com/terms" class="underline hover:text-stone-400" rel="noopener" target="_blank">{{ __('Terms of Service') }}</a>
+                {{ __('apply.') }}
+            </p>
+        @endif
     </div>
 </footer>
