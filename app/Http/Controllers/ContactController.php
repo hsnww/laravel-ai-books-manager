@@ -33,7 +33,7 @@ class ContactController extends Controller
         unset($data['g-recaptcha-response']);
 
         // البرنامج الآلي يرى نجاحًا ولا يُحفظ شيء
-        if (SpamGuard::isBot($request)) {
+        if (SpamGuard::isBot($request, 'contact')) {
             return redirect()->route('contact')->with('contact_sent', true);
         }
 

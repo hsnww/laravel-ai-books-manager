@@ -41,7 +41,7 @@ class NewsletterController extends Controller
 
         $back = fn (string $status) => redirect()->to(url()->previous() . '#newsletter')->with('newsletter_status', $status);
 
-        if (SpamGuard::isBot($request)) {
+        if (SpamGuard::isBot($request, 'newsletter')) {
             return $back('check_email');
         }
 
