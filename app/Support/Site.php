@@ -2,29 +2,48 @@
 
 namespace App\Support;
 
+use App\Models\SiteSetting;
 use Illuminate\Support\Facades\App;
 
 /**
- * اسم الموقع ووصفه بلغة الواجهة الحالية (config/site.php، ويمكن تغييرهما من .env).
- * في القوالب: {{ \App\Support\Site::name() }} و {{ \App\Support\Site::description() }}
+ * اسم الموقع وشعاره النصي ووصفه بلغة الواجهة الحالية.
+ * الأولوية: صفحة "إعدادات الموقع" في لوحة التحكم، ثم config/site.php (ومنه .env)، ثم الإنجليزية.
+ * في القوالب: {{ \App\Support\Site::name() }} و ::tagline() و ::description()
  */
 class Site
 {
+    public const LOCALES = ['ar' => 'العربية', 'en' => 'English'];
+
+    public const FIELDS = ['name', 'tagline', 'description'];
+
     public static function name(?string $locale = null): string
     {
-        return self::pick('site.name', $locale) ?: 'Nibras Books';
+        return self::pick('name', $locale) ?: 'Nibras Books';
     }
 
+    /** عبارة قصيرة تحت الاسم في رأس الموقع */
+    public static function tagline(?string $locale = null): string
+    {
+        return self::pick('tagline', $locale);
+    }
+
+    /** وصف أطول: الصفحة الرئيسية ووسوم محركات البحث والمشاركة */
     public static function description(?string $locale = null): string
     {
-        return self::pick('site.description', $locale);
+        return self::pick('description', $locale);
     }
 
-    private static function pick(string $key, ?string $locale): string
+    private static function pick(string $field, ?string $locale): string
     {
-        $values = (array) config($key, []);
         $locale = strtolower(substr($locale ?? App::getLocale(), 0, 2));
 
-        return (string) ($values[$locale] ?? $values['en'] ?? '');
+        foreach (array_unique([$locale, 'en']) as $l) {
+            $value = SiteSetting::value("{$field}_{$l}") ?? config("site.{$field}.{$l}");
+            if (is_string($value) && trim($value) !== '') {
+                return trim($value);
+            }
+        }
+
+        return '';
     }
 }

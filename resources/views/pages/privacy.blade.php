@@ -28,7 +28,7 @@
     <p>لإعداد الملخصات والترجمات والمقالات، تُرسَل نصوص الكتب (لا بيانات حسابك) إلى مزوّدي خدمات الذكاء الاصطناعي: <strong>Anthropic</strong> (نموذج Claude) و<strong>Google</strong> (نموذج Gemini)، وتخضع هناك لسياسات الخصوصية الخاصة بكل منهما. لا يرسل الموقع إليهم أي بيانات شخصية عن الزوار.</p>
 
     <h2>خدمات خارجية</h2>
-    <p>تُحمَّل الخطوط والأيقونات من خدمات توصيل محتوى خارجية (fonts.bunny.net و cdnjs.cloudflare.com)، فيصلها عنوان IP لجهازك عند تحميل الصفحة كما في أي موقع يستخدمها.</p>
+    <p>تُحمَّل الخطوط والأيقونات من خدمات خارجية: خطوط Google (fonts.googleapis.com و fonts.gstatic.com) والأيقونات من cdnjs.cloudflare.com، فيصلها عنوان IP لجهازك عند تحميل الصفحة كما في أي موقع يستخدمها.</p>
 
     <h2>مشاركة البيانات</h2>
     <p>لا نشارك بياناتك إلا مع مزوّدي الخدمات اللازمين لتشغيل الموقع (الاستضافة، البريد الإلكتروني، الذكاء الاصطناعي) وبقدر الحاجة، أو إذا ألزمنا بذلك نظام أو جهة مختصة.</p>
@@ -75,7 +75,7 @@
     <p>To prepare summaries, translations and articles, book texts (not your account data) are sent to AI providers: <strong>Anthropic</strong> (Claude) and <strong>Google</strong> (Gemini), where they are subject to each provider's privacy policy. The site sends them no personal data about visitors.</p>
 
     <h2>Third-party services</h2>
-    <p>Fonts and icons are loaded from content delivery services (fonts.bunny.net and cdnjs.cloudflare.com), which receive your device's IP address when a page loads, as on any site that uses them.</p>
+    <p>Fonts and icons are loaded from external services: Google Fonts (fonts.googleapis.com and fonts.gstatic.com) and icons from cdnjs.cloudflare.com, which receive your device's IP address when a page loads, as on any site that uses them.</p>
 
     <h2>Sharing</h2>
     <p>We share data only with the service providers needed to run the site (hosting, email, AI), as far as needed, or when required by law or a competent authority.</p>

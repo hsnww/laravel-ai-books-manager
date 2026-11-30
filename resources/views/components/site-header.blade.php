@@ -16,9 +16,8 @@
 <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200" x-data="{ open: null }"
         @keydown.escape.window="open = null">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center gap-3">
-        <a href="{{ route('home') }}" class="flex items-center gap-2 text-lg font-bold text-stone-900 shrink-0">
-            <i class="fas fa-lightbulb text-amber-500 text-xl"></i>
-            <span class="hidden sm:inline">{{ \App\Support\Site::name() }}</span>
+        <a href="{{ route('home') }}" class="min-w-0 shrink" aria-label="{{ \App\Support\Site::name() }}">
+            <x-site-logo :tagline="true" />
         </a>
 
         <div class="ms-auto flex items-center gap-1">

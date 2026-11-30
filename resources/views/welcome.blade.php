@@ -12,8 +12,7 @@
     <meta property="og:description" content="{{ \App\Support\Site::description() }}">
 
         <!-- Fonts -->
-        <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
+        @include('partials.fonts')
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 
     <!-- Styles -->
@@ -24,7 +23,6 @@
     @endif
 
             <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         .rtl { direction: rtl; }
         .ltr { direction: ltr; }
             </style>

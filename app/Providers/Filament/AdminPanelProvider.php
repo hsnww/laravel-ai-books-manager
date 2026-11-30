@@ -75,6 +75,11 @@ class AdminPanelProvider extends PanelProvider
             ->defaultAvatarProvider(\Filament\AvatarProviders\UiAvatarsProvider::class)
             // ->viteTheme('resources/css/filament/admin/theme.css')
             ->brandName(fn () => \App\Support\Site::name())
+            // الشعار نفسه الذي في الموقع (العلامة والاسم)
+            ->brandLogo(fn () => view('components.site-logo', ['size' => 'sm', 'tagline' => false, 'dark' => false, 'markOnly' => false, 'attributes' => new \Illuminate\View\ComponentAttributeBag()]))
+            ->brandLogoHeight('2rem')
+            // خطوط Google للوحة التحكم (العربية واللاتينية)
+            ->font('IBM Plex Sans Arabic', provider: \Filament\FontProviders\GoogleFontProvider::class)
             ->favicon(asset('images/favicon.png'))
             ->navigationGroups([
                 __('File Management'),

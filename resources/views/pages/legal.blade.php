@@ -11,8 +11,7 @@
     <title>@yield('title') · {{ \App\Support\Site::name() }}</title>
     <meta name="description" content="@yield('description')">
     <link rel="canonical" href="{{ url()->current() }}">
-    <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700|ibm-plex-sans-arabic:400,500,600,700&display=swap" rel="stylesheet">
+    @include('partials.fonts')
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>

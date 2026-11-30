@@ -7,7 +7,6 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         .loading { display: none; }
         .result-item { margin-bottom: 1rem; padding: 1rem; border-radius: 0.5rem; }
         .success { background-color: #d1fae5; border: 1px solid #10b981; }

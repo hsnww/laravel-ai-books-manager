@@ -19,8 +19,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     @include('books.site.partials.seo')
 
-    <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700|ibm-plex-sans-arabic:400,500,600,700|noto-naskh-arabic:400,500,600,700&display=swap" rel="stylesheet">
+    @include('partials.fonts')
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -31,8 +30,8 @@
     <!-- شريط الموقع العام: العودة إلى الرئيسية والمكتبة -->
     <div class="bg-stone-900 text-stone-300 text-xs">
         <div class="max-w-6xl mx-auto px-4 h-9 flex items-center gap-4">
-            <a href="{{ route('home') }}" class="font-semibold text-white hover:text-blue-200">
-                <i class="fas fa-lightbulb me-1.5 text-amber-300"></i>{{ \App\Support\Site::name() }}
+            <a href="{{ route('home') }}" class="hover:opacity-80" aria-label="{{ \App\Support\Site::name() }}">
+                <x-site-logo size="sm" :dark="true" />
             </a>
             <nav class="flex items-center gap-4" aria-label="{{ __('Site navigation') }}">
                 <a href="{{ route('home') }}" class="hover:text-white"><i class="fas fa-home me-1"></i>{{ __('Home') }}</a>
@@ -77,6 +76,9 @@
                         <i class="fas {{ $icon }} md:me-1.5"></i><span class="hidden md:inline">{{ $label }}</span>
                     </a>
                 @endforeach
+
+                <!-- حجم نص القراءة -->
+                <x-text-size class="ms-1 shrink-0" />
 
                 <!-- لغة المحتوى = لغة الموقع -->
                 @if ($languages->count() > 1)

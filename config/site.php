@@ -2,17 +2,24 @@
 
 return [
     /*
-     * اسم الموقع ووصفه لكل لغة واجهة (App\Support\Site). لغة بلا قيمة تأخذ الإنجليزية.
-     * القيم الافتراضية هنا، ويمكن تغييرها من .env دون تعديل الكود.
+     * اسم الموقع وشعاره النصي ووصفه لكل لغة واجهة (App\Support\Site). لغة بلا قيمة تأخذ الإنجليزية.
+     * تُغيَّر من لوحة التحكم: "إعدادات الموقع"، وما هنا (ومن .env) قيم افتراضية حين تكون الحقول فارغة.
      */
     'name' => [
         'ar' => env('SITE_NAME_AR', 'نبراس'),
         'en' => env('SITE_NAME_EN', 'Nibras Books'),
     ],
 
+    // تحت الاسم في رأس الموقع: قصيرة
+    'tagline' => [
+        'ar' => env('SITE_TAGLINE_AR', 'خلاصة الكتب التراثية والعالمية'),
+        'en' => env('SITE_TAGLINE_EN', 'The essence of classic books'),
+    ],
+
+    // الصفحة الرئيسية ووصف محركات البحث والمشاركة
     'description' => [
-        'ar' => env('SITE_DESCRIPTION_AR', 'نبراس: خلاصة الكتب التراثية والعالمية، ملخصات وأفكار رئيسية ومقالات بلغات متعددة'),
-        'en' => env('SITE_DESCRIPTION_EN', 'Nibras Books: the essence of classic books — summaries, key ideas and articles in many languages'),
+        'ar' => env('SITE_DESCRIPTION_AR', 'خلاصة الكتب التراثية والعالمية: ملخصات وأفكار رئيسية ومقالات، بلغات متعددة.'),
+        'en' => env('SITE_DESCRIPTION_EN', 'The essence of classic books: summaries, key ideas and articles, in many languages.'),
     ],
 
     /*

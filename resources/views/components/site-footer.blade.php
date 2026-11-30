@@ -15,11 +15,11 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
         {{-- عن الموقع --}}
         <div>
-            <a href="{{ route('home') }}" class="inline-flex items-center gap-2 text-white text-lg font-bold">
-                <i class="fas fa-lightbulb text-amber-400"></i>{{ \App\Support\Site::name() }}
+            <a href="{{ route('home') }}" aria-label="{{ \App\Support\Site::name() }}">
+                <x-site-logo :tagline="true" :dark="true" />
             </a>
             <p class="mt-3 text-sm leading-relaxed text-stone-400">
-                {{ __('A platform for extracting book texts, processing them with AI, and reading them in several languages.') }}
+                {{ \App\Support\Site::description() }}
             </p>
         </div>
 
