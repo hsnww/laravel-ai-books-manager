@@ -126,6 +126,8 @@
                                    :label="$hasText ? __('Was this text useful?') : __('Was this summary useful?')" />
                 </div>
             @endif
+
+            <x-share-buttons :title="$seo->title" :url="$seo->canonical" :book="$book->slug ?: $book->book_identify" type="chapter" class="mt-4" />
         </div>
 
         <!-- التنقل بين الفصول -->

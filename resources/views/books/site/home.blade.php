@@ -89,6 +89,8 @@
                     @endif
                 </div>
             @endif
+
+            <x-share-buttons :title="$seo->title" :url="$seo->canonical" :book="$book->slug ?: $book->book_identify" type="book" class="mt-6" />
             </div>
         </div>
     </section>

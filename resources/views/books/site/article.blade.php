@@ -16,6 +16,8 @@
         {!! $articleHtml !!}
     </div>
 
+    <x-share-buttons :title="$seo->title" :url="$seo->canonical" :book="$book->slug ?: $book->book_identify" type="article" class="mt-8" />
+
     @include('books.site.partials.rights')
 </article>
 @endsection

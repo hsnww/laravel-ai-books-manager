@@ -94,6 +94,8 @@
                                :label="$kind === 'summary' ? __('Was this summary useful?') : __('Were these key points useful?')" />
             </div>
 
+            <x-share-buttons :title="$seo->title" :url="$seo->canonical" :book="$book->slug ?: $book->book_identify" :type="$kind" class="mt-4" />
+
             @include('books.site.partials.rights')
 
             <!-- التنقل -->
