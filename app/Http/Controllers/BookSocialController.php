@@ -50,7 +50,7 @@ class BookSocialController extends Controller
             'book' => $book,
             'bookTitle' => $this->site->info($book, $own)?->title ?: $book->book_identify,
             'threads' => $threads,
-            'handle' => config('services.x.handle'),
+            'handle' => \App\Support\Site::xHandle(),
         ]);
     }
 
@@ -67,7 +67,7 @@ class BookSocialController extends Controller
      */
     private function fill(string $tweet, string $link): string
     {
-        $handle = trim((string) config('services.x.handle'));
+        $handle = \App\Support\Site::xHandle();
         $tweet = str_replace('{link}', $link, $tweet);
         $tweet = $handle !== '' ? str_replace('{handle}', $handle, $tweet) : str_replace('{handle}', '', $tweet);
 

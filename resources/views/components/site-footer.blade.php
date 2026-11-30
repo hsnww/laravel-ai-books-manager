@@ -1,15 +1,8 @@
 {{--
-    تذييل الموقع الموحّد. روابط الصفحات القانونية والتواصل وحسابات التواصل الاجتماعي مؤقتة (#)
-    إلى أن تُنشأ صفحاتها وتُحدد حساباتها.
+    تذييل الموقع الموحّد. حسابات التواصل من "إعدادات الموقع": يظهر المضبوط منها فقط.
 --}}
 @php
-    $social = [
-        ['fa-twitter', 'X'],
-        ['fa-facebook-f', 'Facebook'],
-        ['fa-instagram', 'Instagram'],
-        ['fa-youtube', 'YouTube'],
-        ['fa-telegram', 'Telegram'],
-    ];
+    $social = \App\Support\Site::social();
 @endphp
 <footer {{ $attributes->class('bg-stone-900 text-stone-300 mt-auto') }}>
     {{-- النشرة البريدية --}}
@@ -59,20 +52,28 @@
             </ul>
         </nav>
 
-        {{-- التواصل الاجتماعي (روابط مؤقتة) --}}
-        <div>
-            <h2 class="text-sm font-semibold text-white">{{ __('Follow us') }}</h2>
-            <ul class="mt-3 flex flex-wrap gap-2">
-                @foreach ($social as [$icon, $name])
-                    <li>
-                        <a href="#" aria-label="{{ $name }}" title="{{ $name }}"
-                           class="w-9 h-9 grid place-items-center rounded-full bg-stone-800 text-stone-300 hover:bg-blue-600 hover:text-white transition">
-                            <i class="fab {{ $icon }}"></i>
-                        </a>
-                    </li>
-                @endforeach
-            </ul>
-        </div>
+        {{-- التواصل الاجتماعي (المضبوط في إعدادات الموقع) --}}
+        @if ($social)
+            <div>
+                <h2 class="text-sm font-semibold text-white">{{ __('Follow us') }}</h2>
+                <ul class="mt-3 flex flex-wrap gap-2">
+                    @foreach ($social as $network => $url)
+                        @php([$name, $icon] = \App\Support\Site::SOCIAL[$network])
+                        <li>
+                            <a href="{{ $url }}" target="_blank" rel="noopener me" aria-label="{{ $name }}" title="{{ $name }}"
+                               class="w-9 h-9 grid place-items-center rounded-full bg-stone-800 text-stone-300 hover:bg-amber-600 hover:text-white transition">
+                                @if ($icon)
+                                    <i class="fab {{ $icon }}"></i>
+                                @else
+                                    {{-- شعار X (غير موجود في Font Awesome 6.0) --}}
+                                    <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.3 22H3.2l7.3-8.3L2.8 2h6.4l4.4 5.9L18.9 2zm-1.1 18.1h1.7L8.3 3.8H6.5l11.3 16.3z"/></svg>
+                                @endif
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
     </div>
 
     <div class="border-t border-stone-800">

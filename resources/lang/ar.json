@@ -787,6 +787,8 @@
     "Nothing was queued.": "لم يُضف شيء إلى الطابور.",
     "Welcome to :site": "مرحبًا بك في :site",
     "Share on :network": "شارك عبر :network",
+    "Social accounts": "حسابات التواصل الاجتماعي",
+    "Full links. Accounts left empty do not appear in the site footer. The X account is also used in shares (\"via\") and in X threads.": "روابط كاملة. الحساب الفارغ لا يظهر في تذييل الموقع. وحساب X يُستعمل أيضًا في المشاركات (via) وفي سلاسل X.",
     "Link copied": "نُسخ الرابط",
     "Share": "مشاركة",
     "Copy link": "نسخ الرابط",

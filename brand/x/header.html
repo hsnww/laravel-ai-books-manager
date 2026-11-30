@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Inter:wght@500;600&family=Noto+Naskh+Arabic:wght@500;600&display=block" rel="stylesheet">
+<style>
+  html, body { margin: 0; width: 1500px; height: 500px; overflow: hidden; }
+  body {
+    position: relative;
+    background:
+      radial-gradient(ellipse 520px 380px at 78% 45%, rgba(245, 158, 11, .30), transparent 70%),
+      radial-gradient(ellipse 700px 500px at 15% 120%, rgba(180, 83, 9, .25), transparent 70%),
+      linear-gradient(135deg, #1c1917 0%, #292524 55%, #1c1917 100%);
+    font-family: 'IBM Plex Sans Arabic', sans-serif; color: #fff;
+  }
+  /* خطوط رفوف خفيفة */
+  .shelves { position: absolute; inset: 0; opacity: .07;
+    background-image: repeating-linear-gradient(90deg, #fff 0 2px, transparent 2px 46px); }
+  /* المحتوى في الوسط والجهة اليمنى؛ أسفل اليسار تغطيه صورة الحساب في X */
+  .content { position: absolute; top: 70px; right: 110px; width: 900px; text-align: right; }
+  .brand { display: flex; align-items: center; gap: 26px; justify-content: flex-start; }
+  .brand svg { width: 118px; height: 118px; flex-shrink: 0; filter: drop-shadow(0 8px 20px rgba(0,0,0,.35)); }
+  .name { font-size: 112px; font-weight: 700; line-height: 1; letter-spacing: -1px; }
+  .tagline { margin-top: 26px; font-family: 'Noto Naskh Arabic', serif; font-size: 42px; font-weight: 600; color: #fcd34d; }
+  .points { margin-top: 18px; font-size: 27px; color: #d6d3d1; }
+  .points span { color: #f59e0b; padding: 0 10px; }
+  .en { margin-top: 30px; font-family: 'Inter', sans-serif; font-size: 24px; font-weight: 500; color: #a8a29e; direction: ltr; text-align: right; }
+  .en b { color: #fbbf24; font-weight: 600; }
+</style></head>
+<body>
+<div class="shelves"></div>
+<div class="content">
+  <div class="brand">
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f59e0b"/><stop offset="1" stop-color="#b45309"/></linearGradient></defs>
+      <rect width="48" height="48" rx="12" fill="url(#g)"/>
+      <path d="M25.2 5.5c.9 4 4.1 6.6 5.6 10.2 1.9 4.6-.7 10.1-6.8 10.1-5.2 0-8.1-4.2-6.9-8.9.6-2.4 2.1-4.1 3.7-5.6-.1 2.3.8 4.1 2.4 4.9-.4-3.9.6-7.4 2-10.7z" fill="#fff"/>
+      <path d="M24.4 15.2c1.6 2.1 3.2 3.6 3.2 5.9 0 2-1.5 3.3-3.4 3.3-2.1 0-3.5-1.6-3.2-3.6.2-1.6 1.6-2.9 3.4-5.6z" fill="#f59e0b"/>
+      <path d="M8.5 30.5c4.6-2.2 9.6-2.2 14.3.4v9.6c-4.7-2.6-9.7-2.6-14.3-.4z" fill="#fff"/>
+      <path d="M39.5 30.5c-4.6-2.2-9.6-2.2-14.3.4v9.6c4.7-2.6 9.7-2.6 14.3-.4z" fill="#fff" fill-opacity=".85"/>
+    </svg>
+    <div class="name">نبراس</div>
+  </div>
+  <div class="tagline">خلاصة الكتب التراثية والعالمية</div>
+  <div class="points">ملخصات<span>•</span>أفكار رئيسية<span>•</span>مقالات<span>•</span>بلغات متعددة</div>
+  <div class="en"><b>nibrasbooks.com</b> &nbsp;·&nbsp; The essence of classic books</div>
+</div>
+</body></html>

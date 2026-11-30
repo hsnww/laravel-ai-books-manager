@@ -34,6 +34,16 @@ return [
     // تاريخ آخر تحديث للسياسات (يُعرض أعلاها)
     'policies_updated' => '2026-11-30',
 
+    // حسابات التواصل الاجتماعي (روابط كاملة): تُغيَّر من "إعدادات الموقع"، والفارغ لا يظهر في التذييل
+    'social' => [
+        'x' => env('SOCIAL_X', 'https://x.com/nibrasbooks'),
+        'facebook' => env('SOCIAL_FACEBOOK'),
+        'instagram' => env('SOCIAL_INSTAGRAM'),
+        'youtube' => env('SOCIAL_YOUTUBE'),
+        'telegram' => env('SOCIAL_TELEGRAM'),
+        'linkedin' => env('SOCIAL_LINKEDIN'),
+    ],
+
     // لغات النشرة البريدية: قائمة لكل لغة في Brevo (تُنشأ آليًا عند أول مشترك)
     'newsletter_languages' => ['Arabic', 'English', 'French', 'Spanish', 'Turkish', 'Urdu', 'Indonesian', 'Russian'],
 

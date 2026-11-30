@@ -59,6 +59,9 @@ class SiteSettings extends Page implements HasForms
     public static function keys(): array
     {
         $keys = ['ga_measurement_id'];
+        foreach (array_keys(Site::SOCIAL) as $network) {
+            $keys[] = "social_{$network}";
+        }
         foreach (Site::FIELDS as $field) {
             foreach (array_keys(Site::LOCALES) as $locale) {
                 $keys[] = "{$field}_{$locale}";
@@ -103,6 +106,15 @@ class SiteSettings extends Page implements HasForms
                     ->hiddenLabel()
                     ->content(__('Leave a field empty to use the default shown in it. A language without a value uses English.')),
                 Forms\Components\Tabs::make('languages')->tabs($tabs),
+                Forms\Components\Section::make(__('Social accounts'))
+                    ->description(__('Full links. Accounts left empty do not appear in the site footer. The X account is also used in shares ("via") and in X threads.'))
+                    ->columns(2)
+                    ->schema(collect(Site::SOCIAL)->map(fn ($meta, $network) => Forms\Components\TextInput::make("social_{$network}")
+                        ->label($meta[0])
+                        ->url()
+                        ->placeholder(config("site.social.{$network}") ?: 'https://')
+                        ->extraInputAttributes(['dir' => 'ltr'])
+                        ->maxLength(255))->values()->all()),
                 Forms\Components\Section::make(__('Readers\' comments'))
                     ->schema([
                         Forms\Components\Toggle::make('comments_require_approval')

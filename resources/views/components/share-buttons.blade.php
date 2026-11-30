@@ -8,7 +8,7 @@
 @php
     $url = $url ?: url()->current();
     $text = trim($title) . ' — ' . \App\Support\Site::name();
-    $handle = ltrim((string) config('services.x.handle'), '@');
+    $handle = ltrim(\App\Support\Site::xHandle(), '@');
     $e = 'rawurlencode';
     $links = [
         'whatsapp' => ['WhatsApp', 'fab fa-whatsapp', 'https://wa.me/?text=' . $e($text . "\n" . $url), 'hover:bg-[#25D366]'],

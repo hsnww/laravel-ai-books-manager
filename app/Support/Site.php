@@ -33,6 +33,49 @@ class Site
         return self::pick('description', $locale);
     }
 
+    /** الشبكات المعروفة: المفتاح ← [الاسم، أيقونة Font Awesome] */
+    public const SOCIAL = [
+        'x' => ['X', null],
+        'facebook' => ['Facebook', 'fa-facebook-f'],
+        'instagram' => ['Instagram', 'fa-instagram'],
+        'youtube' => ['YouTube', 'fa-youtube'],
+        'telegram' => ['Telegram', 'fa-telegram-plane'],
+        'linkedin' => ['LinkedIn', 'fa-linkedin-in'],
+    ];
+
+    /**
+     * حسابات التواصل المضبوطة فقط: ['x' => 'https://x.com/nibrasbooks', ...]
+     * (إعدادات الموقع أولًا، ثم config/site.php)
+     *
+     * @return array<string, string>
+     */
+    public static function social(): array
+    {
+        $links = [];
+        foreach (array_keys(self::SOCIAL) as $network) {
+            $url = SiteSetting::value("social_{$network}") ?? config("site.social.{$network}");
+            if (is_string($url) && preg_match('#^https?://#i', trim($url))) {
+                $links[$network] = trim($url);
+            }
+        }
+
+        return $links;
+    }
+
+    /**
+     * حساب الموقع على X بصيغة @name: من X_HANDLE إن ضُبط، وإلا من رابط X في حسابات التواصل.
+     * يُستعمل في مشاركات X (via) وفي سلاسل X التي يكتبها المعالج ({handle}).
+     */
+    public static function xHandle(): string
+    {
+        $handle = trim((string) config('services.x.handle'));
+        if ($handle === '' && ($url = self::social()['x'] ?? null)) {
+            $handle = (string) (explode('/', trim((string) parse_url($url, PHP_URL_PATH), '/'))[0] ?? '');
+        }
+
+        return $handle === '' ? '' : '@' . ltrim($handle, '@');
+    }
+
     /**
      * معرّف Google Analytics (G-...) إن كان مضبوطًا وصالحًا، وفي الإنتاج فقط:
      * زيارات التطوير لا تختلط بإحصاءات الموقع الحقيقية.
