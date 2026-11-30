@@ -49,7 +49,7 @@ class ExtractBookPartJob implements ShouldQueue
         $part = BookPart::with('book')->findOrFail($this->partId);
         $engine = $engines->get($this->engine);
 
-        $disk = Storage::disk('public');
+        $disk = Storage::disk('books');
         $language = $site->normalizeLanguage($part->book->book_language) ?? 'Arabic';
         // مجلد مؤقت خاص بهذا التشغيل: لا يتشارك ملفاته مع أي مهمة أخرى
         $tmpDir = storage_path("app/private/ocr_tmp/part_{$part->id}_{$this->engine}_" . bin2hex(random_bytes(4)));

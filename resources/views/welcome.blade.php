@@ -5,7 +5,11 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ __('AI Books Manager') }}</title>
+    <title>{{ \App\Support\Site::name() }}</title>
+    <meta name="description" content="{{ \App\Support\Site::description() }}">
+    <meta property="og:site_name" content="{{ \App\Support\Site::name() }}">
+    <meta property="og:title" content="{{ \App\Support\Site::name() }}">
+    <meta property="og:description" content="{{ \App\Support\Site::description() }}">
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
@@ -26,60 +30,18 @@
             </style>
     </head>
 <body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
-    <!-- Header -->
-    <header class="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex justify-between items-center py-4">
-                <div class="flex items-center">
-                    <i class="fas fa-brain text-blue-600 text-2xl me-3"></i>
-                    <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
-                        {{ __('AI Books Manager') }}
-                    </h1>
-                </div>
-                
-                <div class="flex items-center space-x-4 rtl:space-x-reverse">
-                    <!-- Language Switcher -->
-                    <div class="relative">
-                        <x-language-switcher />
-                    </div>
-                    
-                    <!-- Navigation -->
-            @if (Route::has('login'))
-                        <nav class="flex items-center space-x-4 rtl:space-x-reverse">
-                            <a href="{{ route('books.index') }}" 
-                               class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition duration-200">
-                                <i class="fas fa-books me-2"></i>
-                                {{ __('Books') }}
-                            </a>
-                    @auth
-                                <a href="{{ route('dashboard') }}" 
-                                   class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-200">
-                                    <i class="fas fa-tachometer-alt me-2"></i>
-                                    {{ __('Dashboard') }}
-                        </a>
-                    @else
-                                <a href="{{ route('login') }}" 
-                                   class="inline-flex items-center px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition duration-200">
-                                    <i class="fas fa-sign-in-alt me-2"></i>
-                                    {{ __('Login') }}
-                                </a>
-                    @endauth
-                </nav>
-            @endif
-                </div>
-            </div>
-        </div>
-        </header>
+    <!-- Header: الرأس الموحّد (المكتبة، اللغة، قائمة المستخدم) -->
+    <x-site-header active="home" />
 
     <!-- Main Content -->
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <!-- Hero Section -->
         <div class="text-center mb-12">
             <h2 class="text-4xl font-bold text-gray-900 dark:text-white mb-4">
-                {{ __('Welcome to AI Books Manager') }}
+                {{ __('Welcome to :site', ['site' => \App\Support\Site::name()]) }}
             </h2>
             <p class="text-xl text-gray-600 dark:text-gray-300 max-w-3xl mx-auto">
-                {{ __('An intelligent system for managing, processing, and analyzing books using artificial intelligence. Extract text from PDFs, enhance content, translate, summarize, and more.') }}
+                {{ \App\Support\Site::description() }}
             </p>
         </div>
 
@@ -116,29 +78,19 @@
             </div>
         </div>
 
-        <!-- AI Trial Section -->
-        <div class="bg-gradient-to-r from-blue-500 to-purple-600 rounded-lg shadow-md p-8 mb-12 text-center text-white">
-            <div class="max-w-2xl mx-auto">
-                <i class="fas fa-robot text-4xl mb-4"></i>
-                <h3 class="text-2xl font-bold mb-4">{{ __('Try AI Processing') }}</h3>
-                <p class="text-blue-100 mb-6">
-                    {{ __('Experience the power of artificial intelligence in text processing. Test our AI capabilities with your own text.') }}
-                </p>
-                @auth
-                    <a href="{{ route('ai-trial.index') }}" 
-                       class="inline-flex items-center px-6 py-3 bg-white text-blue-600 font-semibold rounded-lg hover:bg-gray-100 transition duration-200">
-                        <i class="fas fa-magic me-2"></i>
-                        {{ __('Start AI Trial') }}
-                    </a>
-                @else
-                    <a href="{{ route('login') }}" 
-                       class="inline-flex items-center px-6 py-3 bg-white text-blue-600 font-semibold rounded-lg hover:bg-gray-100 transition duration-200">
-                        <i class="fas fa-sign-in-alt me-2"></i>
-                        {{ __('Login to Try AI') }}
-                    </a>
-                @endauth
+        {{-- كتبي المثبتة: وصول سريع للكتب التي يعمل عليها المستخدم كثيرًا --}}
+        @if ($pinned->isNotEmpty())
+            <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 mb-8">
+                <h3 class="text-2xl font-bold text-gray-900 dark:text-white mb-1">
+                    <i class="fas fa-thumbtack text-blue-600 me-2"></i>{{ __('Pinned books') }}
+                </h3>
+                <x-books-grid default="list" key="pinned">
+                    @foreach ($pinned as $card)
+                        <x-book-card :card="$card" />
+                    @endforeach
+                </x-books-grid>
             </div>
-        </div>
+        @endif
 
         <!-- Books Section -->
         <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
@@ -151,9 +103,9 @@
                     <a href="{{ route('books.index') }}" 
                        class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition duration-200">
                         <i class="fas fa-list me-2"></i>
-                        {{ __('View All Books') }}
+                        {{ __('Browse the library') }}
                     </a>
-                    @if (auth()->user()?->isSiteAdmin())
+                    @if (auth()->user()?->canManageBooks())
                         <a href="{{ route('filament.admin.resources.upload-managers.create') }}" 
                            class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-200">
                             <i class="fas fa-plus me-2"></i>
@@ -164,16 +116,16 @@
             </div>
 
             @if($books->count() > 0)
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 auto-rows-fr">
+                <x-books-grid default="grid" key="home">
                     @foreach($cards as $card)
                         <x-book-card :card="$card" />
                     @endforeach
-                </div>
+                </x-books-grid>
             @else
                 <div class="text-center py-8">
                     <i class="fas fa-books text-gray-400 text-4xl mb-4"></i>
                     <p class="text-gray-600 dark:text-gray-300">{{ __('No books available yet.') }}</p>
-                    @if (auth()->user()?->isSiteAdmin())
+                    @if (auth()->user()?->canManageBooks())
                         <a href="{{ route('filament.admin.resources.upload-managers.create') }}" 
                            class="inline-flex items-center mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-200">
                             <i class="fas fa-plus me-2"></i>

@@ -34,7 +34,7 @@ class BookSplitController extends Controller
         $base = $this->workDir($book);
 
         // الصور المصغرة تُولَّد مرة واحدة (نحو ثانيتين لـ 300 صفحة)
-        $pageCount = $this->pdf->thumbnails($source, Storage::disk('public')->path("{$base}/thumbs"))['pages'];
+        $pageCount = $this->pdf->thumbnails($source, Storage::disk('books')->path("{$base}/thumbs"))['pages'];
 
         $parts = $book->parts()->orderBy('number')->get();
 
@@ -42,7 +42,7 @@ class BookSplitController extends Controller
             'book' => $book,
             'bookTitle' => $site->info($book, 'Arabic')?->title ?: $book->book_identify,
             'pageCount' => $pageCount,
-            'thumbBase' => Storage::disk('public')->url("{$base}/thumbs"),
+            'thumbBase' => route('book-files.show', "{$base}/thumbs"),
             'parts' => $parts->map(fn (BookPart $p) => $this->present($p)),
             'engines' => $this->engines->describe(),
         ]);
@@ -53,7 +53,7 @@ class BookSplitController extends Controller
     {
         $book = $this->book($bookIdentify);
         // دقة عالية (1800px) حتى يبقى النص مقروءًا عند التكبير في نافذة المعاينة
-        $path = Storage::disk('public')->path(sprintf('%s/preview1800/p%04d.png', $this->workDir($book), $page));
+        $path = Storage::disk('books')->path(sprintf('%s/preview1800/p%04d.png', $this->workDir($book), $page));
 
         if (! file_exists($path)) {
             File::ensureDirectoryExists(dirname($path));
@@ -87,7 +87,7 @@ class BookSplitController extends Controller
             throw ValidationException::withMessages(['parts' => __('Wait until the current extraction finishes.')]);
         }
 
-        $disk = Storage::disk('public');
+        $disk = Storage::disk('books');
         $base = $this->workDir($book);
 
         // تقسيم جديد يستبدل القديم: نحذف ملفات الأجزاء السابقة ونحفظ النصوص الحالية في نسخة احتياطية
@@ -180,7 +180,7 @@ class BookSplitController extends Controller
         $book = $this->book($bookIdentify);
         abort_unless($part->book_id === $book->id, 404);
 
-        $disk = Storage::disk('public');
+        $disk = Storage::disk('books');
         $versions = collect($this->engines->keys())
             ->filter(fn ($key) => isset($part->versions[$key]) && $disk->exists($part->versions[$key]['path']))
             ->map(fn ($key) => [
@@ -221,7 +221,7 @@ class BookSplitController extends Controller
         }
 
         $title = trim($request->validate(['title' => ['required', 'string', 'max:200']])['title']);
-        $disk = Storage::disk('public');
+        $disk = Storage::disk('books');
 
         $oldBase = $part->baseName();
         $part->title = $title;
@@ -267,7 +267,7 @@ class BookSplitController extends Controller
         $engine = $request->validate(['engine' => ['required', 'string']])['engine'];
         $version = $part->versions[$engine] ?? abort(404);
 
-        $disk = Storage::disk('public');
+        $disk = Storage::disk('books');
         $disk->put($part->text_path, $disk->get($version['path']));
         $part->update(['engine' => $engine, 'model' => $version['model'], 'status' => 'done', 'error' => null]);
 
@@ -310,7 +310,7 @@ class BookSplitController extends Controller
     {
         abort_unless(Book::hasSourcePdf($book->book_identify), 404, __('The original PDF for this book was not found.'));
 
-        return Storage::disk('public')->path(Book::sourcePdfPath($book->book_identify));
+        return Storage::disk('books')->path(Book::sourcePdfPath($book->book_identify));
     }
 
     private function workDir(Book $book): string
@@ -321,7 +321,7 @@ class BookSplitController extends Controller
     /** ينقل ملفات .txt الحالية للكتاب إلى backup_split_{وقت} قبل كتابة الأجزاء الجديدة */
     private function backupExtractedTexts(Book $book): void
     {
-        $dir = Storage::disk('public')->path("extracted_texts/{$book->book_identify}");
+        $dir = Storage::disk('books')->path("extracted_texts/{$book->book_identify}");
         $files = glob("{$dir}/*.txt") ?: [];
         if (! $files) {
             return;
@@ -349,8 +349,8 @@ class BookSplitController extends Controller
             'input_tokens' => $p->input_tokens,
             'output_tokens' => $p->output_tokens,
             'engine' => $p->engine,
-            'pdf_url' => Storage::disk('public')->url($p->pdf_path),
-            'text_url' => $p->text_path ? Storage::disk('public')->url($p->text_path) : null,
+            'pdf_url' => route('book-files.show', $p->pdf_path),
+            'text_url' => $p->text_path ? route('book-files.show', $p->text_path) : null,
             // نسخة لكل محرك قرأ الجزء، بترتيب المحركات (مجاني ← الأدق)
             'versions' => collect($this->engines->keys())
                 ->filter(fn ($key) => isset($p->versions[$key]))
@@ -359,7 +359,7 @@ class BookSplitController extends Controller
                     'model' => $p->versions[$key]['model'],
                     'input_tokens' => $p->versions[$key]['input_tokens'],
                     'output_tokens' => $p->versions[$key]['output_tokens'],
-                    'url' => Storage::disk('public')->url($p->versions[$key]['path']),
+                    'url' => route('book-files.show', $p->versions[$key]['path']),
                     'active' => $p->engine === $key,
                 ])->values(),
         ];

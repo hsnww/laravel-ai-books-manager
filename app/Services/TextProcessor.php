@@ -29,7 +29,7 @@ class TextProcessor
         try {
             
             // قراءة النص من الملف
-            $textPath = storage_path('app/public/' . $textFile->folder . '/' . $textFile->path);
+            $textPath = storage_path('app/private/books/' . $textFile->folder . '/' . $textFile->path);
             if (!file_exists($textPath)) {
                 return [
                     'success' => false,
@@ -285,7 +285,7 @@ class TextProcessor
     private function saveProcessedText(FileManager $originalFile, string $processedText, string $processType, string $targetLanguage): string
     {
         // إنشاء مجلد processed_texts إذا لم يكن موجوداً
-        $processedTextsPath = storage_path('app/public/processed_texts');
+        $processedTextsPath = storage_path('app/private/books/processed_texts');
         
         if (!file_exists($processedTextsPath)) {
             mkdir($processedTextsPath, 0755, true);

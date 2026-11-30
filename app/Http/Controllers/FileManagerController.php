@@ -36,7 +36,41 @@ class FileManagerController extends Controller
             }
         }
         
-        return view('file-manager.show', compact('files', 'bookId', 'bookInfo'));
+        // كتاب نصي لم يُقسَّم بعد: لا ملفات فصول، لكن الملف الأصلي موجود
+        $sourceText = empty($files) ? \App\Models\Book::sourceTextPath($bookId) : null;
+
+        return view('file-manager.show', compact('files', 'bookId', 'bookInfo', 'sourceText'));
+    }
+
+    /**
+     * ينسخ النص الأصلي (txt/docx) كاملًا ملفًا واحدًا في مجلد الفصول،
+     * ليقسّمه المدير يدويًا هنا (بعلامات #####) بدل صفحة الاستيراد.
+     */
+    public function importWhole(string $bookId, \App\Services\TextImportService $import)
+    {
+        $bookId = basename($bookId);
+        $path = \App\Models\Book::sourceTextPath($bookId);
+        abort_unless($path, 404);
+
+        // لا نكتب فوق فصول موجودة (للتقسيم من جديد توجد صفحة الاستيراد)
+        $dir = \Illuminate\Support\Facades\Storage::disk('books')->path("extracted_texts/{$bookId}");
+        if (glob("{$dir}/*.txt")) {
+            return redirect()->route('file-manager.show', $bookId);
+        }
+
+        $book = \App\Models\Book::where('book_identify', $bookId)->first();
+        $site = app(\App\Services\BookSiteService::class);
+        $title = ($book ? $site->info($book, $site->normalizeLanguage($book->book_language) ?? 'Arabic')?->title : null) ?: 'full_text';
+
+        try {
+            $import->write($bookId, \Illuminate\Support\Facades\Storage::disk('books')->path($path), [['start' => 0, 'title' => $title]]);
+            $this->fileManagerService->syncBook($bookId);
+        } catch (\Throwable $e) {
+            report($e);
+            return redirect()->route('file-manager.show', $bookId)->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('file-manager.show', $bookId);
     }
     
     /**
@@ -56,7 +90,7 @@ class FileManagerController extends Controller
             $request->content
         );
         
-        return response()->json($result);
+        return $this->respondAndSync($request, $result);
     }
     
     /**
@@ -76,7 +110,7 @@ class FileManagerController extends Controller
             $request->marker ?? '#####'
         );
         
-        return response()->json($result);
+        return $this->respondAndSync($request, $result);
     }
     
     /**
@@ -96,7 +130,7 @@ class FileManagerController extends Controller
             $request->new_title
         );
         
-        return response()->json($result);
+        return $this->respondAndSync($request, $result);
     }
     
     /**
@@ -114,7 +148,7 @@ class FileManagerController extends Controller
             $request->reorder_data
         );
         
-        return response()->json($result);
+        return $this->respondAndSync($request, $result);
     }
     
     /**
@@ -132,7 +166,7 @@ class FileManagerController extends Controller
             $request->filenames
         );
         
-        return response()->json($result);
+        return $this->respondAndSync($request, $result);
     }
     
     /**
@@ -147,4 +181,16 @@ class FileManagerController extends Controller
             'files' => $files
         ]);
     }
-} 
+
+    /** بعد أي عملية على الملفات: تحديث سجلاتها في قاعدة البيانات لتطابق القرص (صفحات لوحة الإدارة) */
+    private function respondAndSync(Request $request, array $result): JsonResponse
+    {
+        try {
+            $this->fileManagerService->syncBook((string) $request->book_id);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('File records sync failed: ' . $e->getMessage(), ['book' => $request->book_id]);
+        }
+
+        return response()->json($result);
+    }
+}

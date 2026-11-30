@@ -33,11 +33,11 @@ class BookProcessor
             }
             
             // استخراج النص من PDF
-            $pdfPath = storage_path('app/public/' . $file->path);
+            $pdfPath = storage_path('app/private/books/' . $file->path);
             
             // إذا كان الملف في مجلد uploads، أضف المجلد للمسار
             if ($file->folder === 'uploads' && !str_contains($file->path, 'uploads/')) {
-                $pdfPath = storage_path('app/public/uploads/' . $file->name);
+                $pdfPath = storage_path('app/private/books/uploads/' . $file->name);
             }
             
             // إضافة logging
@@ -91,7 +91,7 @@ class BookProcessor
         private function saveExtractedText(FileManager $file, string $text): string
     {
         // إنشاء مجلد النصوص المستخرجة إذا لم يكن موجوداً
-        $extractedTextsPath = storage_path('app/public/extracted_texts');
+        $extractedTextsPath = storage_path('app/private/books/extracted_texts');
         if (!file_exists($extractedTextsPath)) {
             mkdir($extractedTextsPath, 0755, true);
         }

@@ -167,6 +167,32 @@
             </div>
         </div>
 
+        {{-- كتاب نصي لم يُقسَّم بعد: ملفات الفصول تُنشأ من صفحة الاستيراد، أو ملفًا واحدًا هنا للتقسيم اليدوي --}}
+        @if ($sourceText ?? null)
+            <div class="bg-amber-50 border border-amber-200 rounded-lg p-6 mb-6">
+                <h2 class="text-lg font-semibold text-amber-900 mb-2">
+                    <i class="fas fa-info-circle"></i> {{ __('This book has not been split into chapters yet') }}
+                </h2>
+                <p class="text-sm text-amber-800 mb-4">
+                    {{ __('The original text file exists (:file) but no chapter files were created from it. Split it on the import page, or copy it here as one file and split it manually with #####.', ['file' => basename($sourceText)]) }}
+                </p>
+                @if (session('error'))
+                    <p class="text-sm text-red-700 mb-3">{{ session('error') }}</p>
+                @endif
+                <div class="flex flex-wrap gap-2">
+                    <a href="{{ route('book-import.show', $bookId) }}" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700">
+                        <i class="fas fa-file-alt"></i> {{ __('Split the text on the import page') }}
+                    </a>
+                    <form method="POST" action="{{ route('file-manager.import-whole', $bookId) }}">
+                        @csrf
+                        <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100">
+                            <i class="fas fa-copy"></i> {{ __('Copy the whole text here as one file') }}
+                        </button>
+                    </form>
+                </div>
+            </div>
+        @endif
+
         <!-- Statistics -->
         <div class="bg-white rounded-lg shadow-md p-6 mb-6">
             <h2 class="text-xl font-semibold mb-4">
@@ -216,7 +242,12 @@
                 {{ __('Management Tools') }}
             </h2>
             
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                <button class="bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 px-6 rounded-lg transition duration-200 flex items-center justify-center" onclick="showTitlesModal()">
+                    <i class="fas fa-magic me-2"></i>
+                    {{ __('Rename chapters') }}
+                </button>
+
                 <button class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition duration-200 flex items-center justify-center" onclick="showMergeModal()">
                     <i class="fas fa-object-group me-2"></i>
                     {{ __('Merge Files') }}
@@ -394,6 +425,41 @@
                         {{ __('Reorder') }}
                     </button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Rename Chapters Modal -->
+    <div id="titlesModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden z-50">
+        <div class="relative top-10 mx-auto p-5 border w-11/12 max-w-4xl shadow-lg rounded-md bg-white">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-lg font-medium text-gray-900">
+                    <i class="fas fa-magic text-violet-600 me-2"></i>{{ __('Rename chapters') }}
+                </h3>
+                <button onclick="hideModal('titlesModal')" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times text-xl"></i></button>
+            </div>
+
+            <p class="text-sm text-gray-600 mb-3">{{ __('Edit the titles by hand, or let AI read the start of each file and suggest a descriptive title. The chapter number stays the same, and summaries, translations and other outputs stay linked to their chapters.') }}</p>
+
+            <div class="flex flex-wrap items-center gap-2 mb-3">
+                <button id="titlesSuggestBtn" onclick="suggestTitles()" class="bg-violet-600 hover:bg-violet-700 text-white px-4 py-2 rounded-lg text-sm disabled:opacity-50">
+                    <i class="fas fa-magic me-1"></i><span>{{ __('Suggest titles with AI') }}</span>
+                </button>
+                <button onclick="resetTitles()" class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg text-sm">
+                    <i class="fas fa-undo me-1"></i>{{ __('Restore the previous titles') }}
+                </button>
+                <span id="titlesNote" class="text-xs text-violet-800"></span>
+            </div>
+
+            <div id="titlesLinked" class="hidden text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg p-2 mb-3"></div>
+
+            <div id="titlesContainer" class="space-y-2 max-h-[60vh] overflow-y-auto"></div>
+
+            <div class="flex justify-end gap-3 mt-4">
+                <button onclick="hideModal('titlesModal')" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg">{{ __('Cancel') }}</button>
+                <button id="titlesApplyBtn" onclick="applyTitles()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg disabled:opacity-50">
+                    <i class="fas fa-check me-1"></i>{{ __('Rename files') }}
+                </button>
             </div>
         </div>
     </div>
@@ -848,6 +914,116 @@
             });
         }
         
+        // ===== إعادة تسمية الفصول (يدويًا أو بعناوين ذكية) =====
+        let titleRows = []; // [{file, number, title, original}]
+        const titlesUrl = @js(route('file-manager.titles', $bookId));
+        const csrf = () => document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+
+        function showTitlesModal() {
+            document.getElementById('titlesNote').textContent = '';
+            document.getElementById('titlesContainer').innerHTML = '<p class="text-sm text-gray-500"><i class="fas fa-spinner fa-spin me-1"></i>{{ __('Loading...') }}</p>';
+            showModal('titlesModal');
+            fetch(titlesUrl, { headers: { 'Accept': 'application/json' } })
+                .then(r => r.json())
+                .then(data => {
+                    titleRows = data.files.map(f => ({ ...f, original: f.title }));
+                    const linked = document.getElementById('titlesLinked');
+                    linked.classList.toggle('hidden', !data.linked_outputs);
+                    linked.textContent = @js(__('This book has :count processing outputs; they will follow their files after renaming.')).replace(':count', data.linked_outputs);
+                    renderTitles();
+                })
+                .catch(() => showAlert(@js(__('Error loading files')), 'danger'));
+        }
+
+        function renderTitles() {
+            const container = document.getElementById('titlesContainer');
+            container.innerHTML = '';
+            titleRows.forEach((row, i) => {
+                const div = document.createElement('div');
+                div.className = 'flex items-center gap-3 p-2 rounded-lg ' + (row.title !== row.original ? 'bg-violet-50 ring-1 ring-violet-200' : 'bg-gray-50');
+
+                const num = document.createElement('span');
+                num.className = 'shrink-0 w-12 text-center text-xs font-semibold text-gray-500 tabular-nums';
+                num.textContent = row.number ?? '—';
+
+                const body = document.createElement('div');
+                body.className = 'min-w-0 flex-1';
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.maxLength = 200;
+                input.dir = 'auto';
+                input.value = row.title;
+                input.disabled = row.number === null;
+                input.className = 'w-full rounded-md border border-gray-300 px-2 py-1 text-sm focus:border-violet-500 focus:ring-violet-500';
+                input.addEventListener('input', () => {
+                    row.title = input.value;
+                    div.className = 'flex items-center gap-3 p-2 rounded-lg ' + (row.title !== row.original ? 'bg-violet-50 ring-1 ring-violet-200' : 'bg-gray-50');
+                });
+                const old = document.createElement('p');
+                old.className = 'mt-0.5 text-[11px] text-gray-400 truncate';
+                old.dir = 'ltr';
+                old.textContent = row.file;
+
+                body.append(input, old);
+                div.append(num, body);
+                container.appendChild(div);
+            });
+        }
+
+        function resetTitles() {
+            titleRows.forEach(r => r.title = r.original);
+            document.getElementById('titlesNote').textContent = '';
+            renderTitles();
+        }
+
+        async function suggestTitles() {
+            const btn = document.getElementById('titlesSuggestBtn');
+            btn.disabled = true;
+            btn.querySelector('i').className = 'fas fa-spinner fa-spin me-1';
+            try {
+                const res = await fetch(titlesUrl + '/suggest', { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf() } });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.message || @js(__('Could not get titles.')));
+                let changed = 0;
+                titleRows.forEach(r => {
+                    const t = data.titles?.[r.file];
+                    if (t && r.number !== null && t !== r.title) { r.title = t; changed++; }
+                });
+                document.getElementById('titlesNote').textContent = @js(__(':count titles updated by')).replace(':count', changed) + ' ' + data.provider + ' — ' + @js(__('review them, then rename.'));
+                renderTitles();
+            } catch (e) {
+                showAlert(e.message, 'danger');
+            } finally {
+                btn.disabled = false;
+                btn.querySelector('i').className = 'fas fa-magic me-1';
+            }
+        }
+
+        async function applyTitles() {
+            const titles = {};
+            titleRows.forEach(r => { if (r.number !== null && r.title.trim() && r.title !== r.original) titles[r.file] = r.title.trim(); });
+            if (!Object.keys(titles).length) { hideModal('titlesModal'); return; }
+
+            const btn = document.getElementById('titlesApplyBtn');
+            btn.disabled = true;
+            try {
+                const res = await fetch(titlesUrl, {
+                    method: 'POST',
+                    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf() },
+                    body: JSON.stringify({ titles }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.message || @js(__('Renaming failed.')));
+                showAlert(data.message, 'success');
+                hideModal('titlesModal');
+                loadFiles();
+            } catch (e) {
+                showAlert(e.message, 'danger');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
         // Show delete modal
         function showDeleteModal() {
             const container = document.getElementById('deleteFilesContainer');

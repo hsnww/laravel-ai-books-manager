@@ -40,7 +40,7 @@ class FileManager extends Model
     {
         static::deleted(function ($fileManager) {
             // تحديد المجلد المناسب حسب نوع الملف
-            $basePath = storage_path('app/public/');
+            $basePath = storage_path('app/private/books/');
             $filePath = null;
             
             // تحديد المسار الصحيح حسب نوع الملف

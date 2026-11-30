@@ -21,10 +21,10 @@ class PdfViewerController extends Controller
         }
         
         // التحقق من وجود الملف
-        $filePath = storage_path('app/public/' . $file->path);
+        $filePath = storage_path('app/private/books/' . $file->path);
         if (!file_exists($filePath)) {
             // محاولة البحث في مجلد uploads
-            $uploadsPath = storage_path('app/public/uploads/' . $file->name);
+            $uploadsPath = storage_path('app/private/books/uploads/' . $file->name);
             if (file_exists($uploadsPath)) {
                 $file->path = 'uploads/' . $file->name;
             } else {
@@ -46,10 +46,10 @@ class PdfViewerController extends Controller
             abort(404, 'الملف ليس PDF');
         }
         
-        $filePath = storage_path('app/public/' . $file->path);
+        $filePath = storage_path('app/private/books/' . $file->path);
         if (!file_exists($filePath)) {
             // محاولة البحث في مجلد uploads
-            $uploadsPath = storage_path('app/public/uploads/' . $file->name);
+            $uploadsPath = storage_path('app/private/books/uploads/' . $file->name);
             if (file_exists($uploadsPath)) {
                 $filePath = $uploadsPath;
             } else {

@@ -39,7 +39,9 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+            // يجب أن يتجاوز أطول مهلة مهمة (قراءة جزء PDF: 1800 ث، مهمة ذكاء اصطناعي: 900 ث)،
+            // وإلا عُدّت المهمة الجارية مهجورة بعد 90 ث وأعطيت لعامل آخر فتُعالج مرتين
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 1900),
             'after_commit' => false,
         ],
 

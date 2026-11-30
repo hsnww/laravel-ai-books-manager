@@ -65,7 +65,12 @@ class AiProcessorController extends Controller
         $providers = $this->aiProcessorService->providers();
         $defaultProvider = $this->aiProcessorService->defaultProvider();
 
-        return view('ai-processor.show', compact('bookId', 'files', 'processingOptions', 'availableLanguages', 'bookInfo', 'processingStats', 'providers', 'defaultProvider'));
+        // ما سبقت معالجته (ملف ← نوع ← لغات) لتمييز الملفات وتخطيها
+        $bookModel = \App\Models\Book::where('book_identify', $bookId)->first();
+        $processed = $bookModel ? app(\App\Services\ProcessedFilesService::class)->map($bookModel) : ['files' => [], 'book' => []];
+        $perFileTypes = \App\Services\ProcessedFilesService::PER_FILE_TYPES;
+
+        return view('ai-processor.show', compact('bookId', 'files', 'processingOptions', 'availableLanguages', 'bookInfo', 'processingStats', 'providers', 'defaultProvider', 'processed', 'perFileTypes'));
     }
     
     /**
@@ -125,7 +130,9 @@ class AiProcessorController extends Controller
         $request->validate([
             'book_id' => 'required|string',
             'selected_files' => 'required|array|min:1',
-            'processing_options' => 'required|array|min:1|max:5', // حد أقصى 5 أنواع معالجة
+            // كل الأنواع المتاحة مسموحة معًا (كان الحد 5 قبل إضافة الأنواع الجديدة)
+            'processing_options' => 'required|array|min:1',
+            'processing_options.*' => 'distinct|in:' . implode(',', array_keys($this->aiProcessorService->getAvailableProcessingOptions())),
             'output_method' => 'required|in:single,multiple',
             'target_language' => 'required|string',
             'offset' => 'sometimes|integer|min:0',
@@ -184,12 +191,30 @@ class AiProcessorController extends Controller
             'max_duration_seconds' => $maxDurationSeconds,
         ]);
         
+        // تخطي ما سبقت معالجته (الافتراضي): لا تكرار ولا تكلفة لملف له ناتج بالنوع واللغة نفسيهما
+        $skipProcessed = $request->boolean('skip_processed', true);
+        $processedService = app(\App\Services\ProcessedFilesService::class);
+        $bookModel = \App\Models\Book::where('book_identify', $bookId)->first();
+        $processedMap = $skipProcessed && $bookModel ? $processedService->map($bookModel) : ['files' => [], 'book' => []];
+        $skipped = fn (string $filename) => [
+            'filename' => $filename,
+            'success' => true,
+            'skipped' => true,
+            'message' => __('Skipped: already processed in this language'),
+        ];
+
+        // أنواع على مستوى الكتاب كله: تُعالج مرة واحدة على الملفات مدمجة ولو كانت النوع الوحيد المختار.
+        // (كان اختيار "معلومات الكتاب" وحده مع "ملفات متعددة" يعالج كل فصل منفردًا، فيكتب كل فصل
+        // فوق معلومات الكتاب، ويبقى في النهاية عنوان ومؤلف "غير محدد" وملخص الفصل الأخير فقط)
+        $bookLevelTypes = ['extract_info', 'blog_article', 'reading_guide', 'audience'];
+        $hasBookLevel = (bool) array_intersect($request->processing_options, $bookLevelTypes);
+
         // Handle multiple processing types with smart logic
-        if (count($request->processing_options) > 1 && $outputMethod === 'multiple') {
+        if ((count($request->processing_options) > 1 || $hasBookLevel) && $outputMethod === 'multiple') {
             // Multiple processing types - smart handling
             try {
                 // Separate processing types
-                $singleFileTypes = ['extract_info', 'blog_article']; // Types that need merged content
+                $singleFileTypes = ['extract_info', 'blog_article', 'reading_guide', 'audience']; // Types that need merged content (الكتاب كاملًا)
                 $rawDiff = array_diff($request->processing_options, $singleFileTypes);
                 $multipleFileTypes = array_values($rawDiff); // Types that process each file separately
                 
@@ -293,9 +318,19 @@ class AiProcessorController extends Controller
                                 'types_count' => count($multipleFileTypes)
                             ]);
                             
+                            $typesForFile = $skipProcessed
+                                ? $processedService->missingTypes($processedMap, $filename, $multipleFileTypes, $request->target_language)
+                                : $multipleFileTypes;
+                            if ($typesForFile === []) {
+                                $results[] = $skipped($filename);
+                                $processedCount++;
+                                $filesProcessedInThisBatch++;
+                                continue;
+                            }
+
                             $result = $this->aiProcessorService->processText(
                                 $fileContent,
-                                $multipleFileTypes,
+                                $typesForFile,
                                 $request->target_language,
                                 $bookId,
                                 $filename
@@ -497,9 +532,19 @@ class AiProcessorController extends Controller
                         'content_length' => strlen($fileContent)
                     ]);
                     
+                    $typesForFile = $skipProcessed
+                        ? $processedService->missingTypes($processedMap, $filename, $request->processing_options, $request->target_language)
+                        : $request->processing_options;
+                    if ($typesForFile === []) {
+                        $results[] = $skipped($filename);
+                        $processedCount++;
+                        $filesProcessedInThisBatch++;
+                        continue;
+                    }
+
                     $result = $this->aiProcessorService->processText(
                         $fileContent,
-                        $request->processing_options,
+                        $typesForFile,
                         $request->target_language,
                         $bookId,
                         $filename
@@ -618,7 +663,7 @@ class AiProcessorController extends Controller
         
         try {
             // Try to find the file in extracted_texts folder
-            $filePath = storage_path('app/public/extracted_texts/' . $bookIdentify . '/' . $filename);
+            $filePath = storage_path('app/private/books/extracted_texts/' . $bookIdentify . '/' . $filename);
             
             Log::info('Checking extracted_texts path', [
                 'path' => $filePath,
@@ -627,7 +672,7 @@ class AiProcessorController extends Controller
             
             if (!file_exists($filePath)) {
                 // Try processed_texts folder
-                $filePath = storage_path('app/public/processed_texts/' . $bookIdentify . '/' . $filename);
+                $filePath = storage_path('app/private/books/processed_texts/' . $bookIdentify . '/' . $filename);
                 
                 Log::info('Checking processed_texts path', [
                     'path' => $filePath,
@@ -639,8 +684,8 @@ class AiProcessorController extends Controller
                 Log::error('File not found in any location', [
                     'book_identify' => $bookIdentify,
                     'filename' => $filename,
-                    'extracted_path' => storage_path('app/public/extracted_texts/' . $bookIdentify . '/' . $filename),
-                    'processed_path' => storage_path('app/public/processed_texts/' . $bookIdentify . '/' . $filename)
+                    'extracted_path' => storage_path('app/private/books/extracted_texts/' . $bookIdentify . '/' . $filename),
+                    'processed_path' => storage_path('app/private/books/processed_texts/' . $bookIdentify . '/' . $filename)
                 ]);
                 return false;
             }

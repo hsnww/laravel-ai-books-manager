@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ __('All Books') }} - {{ __('AI Books Manager') }}</title>
+    <title>{{ __('Library') }} - {{ \App\Support\Site::name() }}</title>
+    <meta name="description" content="{{ \App\Support\Site::description() }}">
+    <meta property="og:site_name" content="{{ \App\Support\Site::name() }}">
+    <meta property="og:description" content="{{ \App\Support\Site::description() }}">
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.bunny.net">
@@ -48,67 +51,76 @@
     </style>
 </head>
 <body class="bg-gray-50 text-gray-900">
-    <!-- Header -->
-    <header class="bg-white shadow-sm border-b border-gray-200">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex justify-between items-center py-4">
-                <div class="flex items-center">
-                    <a href="{{ route('home') }}" class="me-4 p-2 rounded-full bg-blue-100 hover:bg-blue-200 transition duration-200">
-                        <i class="fas fa-arrow-left text-blue-600"></i>
-                    </a>
-                    <i class="fas fa-brain text-blue-600 text-2xl me-3"></i>
-                    <div>
-                        <h1 class="text-2xl font-bold text-gray-900">
-                            {{ __('AI Books Manager') }}
-                        </h1>
-                        <p class="text-sm text-gray-600">{{ __('All Books') }}</p>
-                    </div>
-                </div>
-                
-                <div class="flex items-center space-x-4 rtl:space-x-reverse">
-                    <!-- Language Switcher -->
-                    <div class="relative">
-                        <x-language-switcher />
-                    </div>
-                    
-                    <!-- Navigation -->
-                    @if (Route::has('login'))
-                        <nav class="flex items-center space-x-4 rtl:space-x-reverse">
-                            @auth
-                                <a href="{{ route('dashboard') }}" 
-                                   class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-200">
-                                    <i class="fas fa-tachometer-alt me-2"></i>
-                                    {{ __('Dashboard') }}
-                                </a>
-                            @else
-                                <a href="{{ route('login') }}" 
-                                   class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-200">
-                                    <i class="fas fa-sign-in-alt me-2"></i>
-                                    {{ __('Login') }}
-                                </a>
-                            @endauth
-                        </nav>
-                    @endif
-                </div>
-            </div>
-        </div>
-    </header>
+    <!-- Header: الرأس الموحّد (المكتبة، اللغة، قائمة المستخدم) -->
+    <x-site-header active="library" />
 
     <!-- Main Content -->
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <!-- Page Header -->
         <div class="mb-8">
-            <h2 class="text-3xl font-bold text-gray-900 mb-2">{{ __('All Books') }}</h2>
+            <h2 class="text-3xl font-bold text-gray-900 mb-2">{{ __('Library') }}</h2>
             <p class="text-gray-600">{{ __('Browse all available books in the system') }}</p>
+
+            {{-- البحث بالعنوان أو المؤلف (يحتفظ بالتصنيف المختار) --}}
+            <form method="GET" action="{{ route('books.index') }}" class="mt-4 flex gap-2 max-w-xl" role="search">
+                @if ($category)
+                    <input type="hidden" name="category" value="{{ $category->slug }}">
+                @endif
+                <div class="relative flex-1">
+                    <i class="fas fa-search absolute top-1/2 -translate-y-1/2 start-3 text-gray-400"></i>
+                    <input type="search" name="q" value="{{ $search }}" maxlength="100" dir="auto"
+                           placeholder="{{ __('Search by book title or author') }}" aria-label="{{ __('Search by book title or author') }}"
+                           class="w-full rounded-lg border-gray-300 ps-10 focus:border-blue-500 focus:ring-blue-500">
+                </div>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700">{{ __('Search') }}</button>
+            </form>
+
+            {{-- التصنيفات --}}
+            @if ($categories->isNotEmpty())
+                <nav class="mt-4 flex flex-wrap gap-2 text-sm" aria-label="{{ __('Categories') }}">
+                    <a href="{{ route('books.index', array_filter(['q' => $search])) }}"
+                       class="px-3 py-1.5 rounded-full ring-1 {{ ! $category ? 'bg-blue-600 ring-blue-600 text-white' : 'bg-white ring-gray-200 text-gray-700 hover:bg-gray-50' }}">{{ __('All') }}</a>
+                    @foreach ($categories as $cat)
+                        <a href="{{ route('books.index', array_filter(['category' => $cat->slug, 'q' => $search])) }}"
+                           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full ring-1 {{ $category?->is($cat) ? 'bg-blue-600 ring-blue-600 text-white' : 'bg-white ring-gray-200 text-gray-700 hover:bg-gray-50' }}">
+                            @if ($cat->icon)<i class="fas {{ $cat->icon }} text-xs opacity-70"></i>@endif
+                            {{ $cat->name() }}
+                            <span class="text-xs tabular-nums opacity-70">{{ $cat->books_count }}</span>
+                        </a>
+                    @endforeach
+                </nav>
+            @endif
+
+            @if ($books->total() > 0)
+                {{-- "عرض 1–20 من 40 كتابًا" --}}
+                <p class="mt-3 text-sm text-gray-500 tabular-nums">
+                    {{ __('Showing :from–:to of :total books, newest first', ['from' => $books->firstItem(), 'to' => $books->lastItem(), 'total' => $books->total()]) }}
+                    @if ($search !== '' || $category)
+                        · <a href="{{ route('books.index') }}" class="text-blue-700 hover:underline">{{ __('Clear search and filter') }}</a>
+                    @endif
+                </p>
+            @endif
         </div>
+
+        {{-- الكتب المثبتة للمستخدم: وصول سريع أعلى الصفحة الأولى --}}
+        @if ($pinned->isNotEmpty())
+            <section class="mb-8">
+                <h3 class="text-lg font-semibold text-gray-900 mb-1"><i class="fas fa-thumbtack text-blue-600 me-1.5"></i>{{ __('Pinned books') }}</h3>
+                <x-books-grid default="list" key="pinned">
+                    @foreach ($pinned as $card)
+                        <x-book-card :card="$card" />
+                    @endforeach
+                </x-books-grid>
+            </section>
+        @endif
 
         <!-- Books Grid -->
         @if($books->count() > 0)
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+            <x-books-grid class="mb-8" default="grid" key="library">
                 @foreach($cards as $card)
                     <x-book-card :card="$card" />
                 @endforeach
-            </div>
+            </x-books-grid>
 
             <!-- Pagination -->
             @if($books->hasPages())
@@ -163,7 +175,12 @@
             <div class="text-center py-12">
                 <i class="fas fa-books text-6xl text-gray-300 mb-4"></i>
                 <h3 class="text-xl font-bold text-gray-600 mb-2">{{ __('No Books Found') }}</h3>
-                <p class="text-gray-500">{{ __('No books have been uploaded yet.') }}</p>
+                @if ($search !== '' || $category)
+                    <p class="text-gray-500">{{ __('No books match your search or filter.') }}
+                        <a href="{{ route('books.index') }}" class="text-blue-700 hover:underline">{{ __('Clear search and filter') }}</a></p>
+                @else
+                    <p class="text-gray-500">{{ __('No books have been uploaded yet.') }}</p>
+                @endif
             </div>
         @endif
     </main>

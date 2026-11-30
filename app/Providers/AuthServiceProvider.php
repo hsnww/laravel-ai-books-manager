@@ -26,14 +26,11 @@ class AuthServiceProvider extends ServiceProvider
             return $user->hasRole('super_admin');
         });
 
-        // Gate للوصول إلى إدارة الملفات
-        Gate::define('manage-files', function ($user) {
-            return $user->hasRole(['super_admin', 'admin']);
-        });
+        // رفع الكتب وكل أدواتها: الإدارة أو من مُنح books.manage (User::canManageBooks)
+        Gate::define('manage-books', fn ($user) => $user->canManageBooks());
 
-        // Gate للوصول إلى معالجة الذكاء الاصطناعي
-        Gate::define('ai-processing', function ($user) {
-            return $user->hasRole(['super_admin', 'admin']);
-        });
+        // أسماء قديمة بنفس القاعدة
+        Gate::define('manage-files', fn ($user) => $user->canManageBooks());
+        Gate::define('ai-processing', fn ($user) => $user->canManageBooks());
     }
 } 

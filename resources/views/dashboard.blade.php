@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ __('Dashboard') }} · {{ __('AI Books Manager') }}</title>
+    <title>{{ __('Dashboard') }} · {{ \App\Support\Site::name() }}</title>
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700|ibm-plex-sans-arabic:400,500,600,700&display=swap" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
@@ -23,7 +23,7 @@
             <h1 class="mt-1 text-2xl sm:text-3xl font-bold text-stone-900">{{ __('Welcome, :name', ['name' => auth()->user()->name]) }}</h1>
             <p class="mt-1 text-stone-600">{{ __('Manage your books, process their texts, and follow the latest results.') }}</p>
         </div>
-        @php $isAdmin = auth()->user()->isSiteAdmin(); @endphp
+        @php $isAdmin = auth()->user()->canManageBooks(); @endphp
         <div class="flex flex-wrap gap-2 text-sm">
             {{-- رفع الكتب يتم من لوحة الإدارة: للمدير فقط --}}
             @if ($isAdmin)
@@ -33,9 +33,6 @@
             @endif
             <a href="{{ route('books.index') }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white ring-1 ring-stone-300 text-stone-700 hover:bg-stone-50">
                 <i class="fas fa-book-open"></i>{{ __('Library') }}
-            </a>
-            <a href="{{ route('ai-trial.index') }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white ring-1 ring-stone-300 text-stone-700 hover:bg-stone-50">
-                <i class="fas fa-flask"></i>{{ __('AI trial') }}
             </a>
             @if ($isAdmin)
                 <a href="{{ route('filament.admin.pages.dashboard') }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-800 text-white hover:bg-stone-900">
@@ -83,7 +80,7 @@
                         @php $book = $card->book; $hasPdf = \App\Models\Book::hasSourcePdf($book->book_identify); @endphp
                         <li class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-3">
                             <div class="min-w-0 flex-1">
-                                <a href="{{ route('books.show', $book->book_identify) }}" class="font-semibold text-stone-900 hover:text-blue-700 line-clamp-1" dir="auto">
+                                <a href="{{ route('books.show', $book->siteKey()) }}" class="font-semibold text-stone-900 hover:text-blue-700 line-clamp-1" dir="auto">
                                     {{ $card->info?->title ?: $book->book_identify }}
                                 </a>
                                 <p class="mt-1 text-xs text-stone-500 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -98,12 +95,18 @@
                                 </p>
                             </div>
                             <div class="flex flex-wrap gap-1.5 text-xs">
-                                <a href="{{ route('books.show', $book->book_identify) }}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200"><i class="fas fa-book-reader"></i>{{ __('Book page') }}</a>
+                                <a href="{{ route('books.show', $book->siteKey()) }}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200"><i class="fas fa-book-reader"></i>{{ __('Book page') }}</a>
+                                @if ($isAdmin)
                                 <a href="{{ route('file-manager.show', $book->book_identify) }}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200"><i class="fas fa-folder-open"></i>{{ __('Files') }}</a>
                                 @if ($hasPdf)
                                     <a href="{{ route('book-split.show', $book->book_identify) }}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200"><i class="fas fa-file-pdf"></i>{{ __('Process PDF') }}</a>
+                                @elseif (\App\Models\Book::hasSourceText($book->book_identify))
+                                    <a href="{{ route('book-import.show', $book->book_identify) }}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200"><i class="fas fa-file-alt"></i>{{ __('Split text') }}</a>
                                 @endif
+                                <a href="{{ route('book-covers.show', $book->book_identify) }}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200"><i class="fas fa-image"></i>{{ __('Cover') }}</a>
+                                <a href="{{ route('book-social.show', $book->book_identify) }}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200"><i class="fab fa-twitter"></i>{{ __('X threads') }}</a>
                                 <a href="{{ route('ai-processor.show', $book->book_identify) }}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100"><i class="fas fa-cogs"></i>{{ __('Process') }}</a>
+                                @endif
                             </div>
                         </li>
                     @endforeach

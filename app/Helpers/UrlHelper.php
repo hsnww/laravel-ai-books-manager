@@ -9,8 +9,8 @@ class UrlHelper
      */
     public static function generateFileUrl(string $relativePath): string
     {
-        $baseUrl = config('app.url', 'http://localhost');
-        return rtrim($baseUrl, '/') . '/storage/' . ltrim($relativePath, '/');
+        // ملفات الكتب خاصة: تُعرض عبر المسار المحمي لا عبر /storage العام
+        return route('book-files.show', ltrim(self::normalizePath($relativePath), '/'));
     }
     
     /**
@@ -18,8 +18,7 @@ class UrlHelper
      */
     public static function generateExtractedFileUrl(string $relativePath): string
     {
-        $baseUrl = config('app.url', 'http://localhost');
-        return rtrim($baseUrl, '/') . '/storage/extracted_texts/' . ltrim($relativePath, '/');
+        return route('book-files.show', 'extracted_texts/' . ltrim(self::normalizePath($relativePath), '/'));
     }
     
     /**

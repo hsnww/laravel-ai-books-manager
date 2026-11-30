@@ -53,7 +53,15 @@ class BookResource extends Resource
                     ->required()
                     ->unique(ignoreRecord: true)
                     ->maxLength(255),
-                
+
+                // رابط موقع الكتاب: يُولَّد من العنوان عند أول زيارة، وتغييره يكسر الروابط المنشورة سابقًا
+                Forms\Components\TextInput::make('slug')
+                    ->label(__('Book link (slug)'))
+                    ->helperText(__('Appears in the book site address. Leave empty to generate it from the title. Changing it breaks links already shared.'))
+                    ->unique(ignoreRecord: true)
+                    ->maxLength(191)
+                    ->dehydrateStateUsing(fn (?string $state) => $state ? (app(\App\Services\BookSiteService::class)->slugify($state, 191) ?: null) : null),
+
                 Forms\Components\Select::make('user_id')
                     ->label('المستخدم')
                     ->relationship('user', 'name')
@@ -63,68 +71,200 @@ class BookResource extends Resource
                 Forms\Components\Select::make('book_language')
                     ->label('لغة الكتاب')
                     ->options(LanguageHelper::getLanguageOptionsForFormsEnglish())
-                    ->required(),
+                    ->required()
+                    ->live(),
+
+                Forms\Components\Select::make('categories')
+                    ->label(__('Categories'))
+                    ->relationship('categories', 'slug')
+                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->name())
+                    ->multiple()
+                    ->preload(),
+
+                Forms\Components\Toggle::make('is_published')
+                    ->label(__('Visible to visitors'))
+                    ->helperText(__('Hidden books do not appear in the library, the home page or the sitemap, and their pages are not found for visitors. Managers still see them.'))
+                    ->default(true),
+
+                Forms\Components\Section::make(__('Publishing rights'))
+                    ->description(__('Protected books publish only summaries, key points, articles and book information. The full text stays visible to book managers only.'))
+                    ->columnSpanFull()
+                    ->schema(\App\Support\RightsForm::fields('book_language', withHiddenChapters: true)),
             ]);
     }
 
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->with(['bookInfos', 'categories']))
             ->columns([
+                // عنوان الكتاب بلغته الأصلية والعنوان الفرعي تحته (البحث في العناوين بكل اللغات)
+                Tables\Columns\TextColumn::make('book_title')
+                    ->label(__('Book title'))
+                    ->getStateUsing(fn (Book $record) => \App\Support\AdminBookInfo::display($record)?->title ?? '—')
+                    ->description(fn (Book $record) => \App\Support\AdminBookInfo::display($record)?->subtitle)
+                    // المرور على العنوان يعرض العنوان الأصلي حين يكون المعروض ترجمة
+                    ->tooltip(fn ($record) => \App\Support\AdminBookInfo::originalTooltip($record))
+                    ->searchable(query: fn ($query, string $search) => $query->whereHas('bookInfos', fn ($q) => $q
+                        ->where('title', 'like', "%{$search}%")->orWhere('subtitle', 'like', "%{$search}%")->orWhere('author', 'like', "%{$search}%")))
+                    ->weight('bold')
+                    ->wrap()
+                    ->extraHeaderAttributes(['style' => 'min-width: 22rem'])
+                    ->extraCellAttributes(['style' => 'min-width: 22rem']),
+
+                // الأعمدة الثانوية مخفية افتراضيًا، وتُظهر من زر الأعمدة أعلى الجدول
                 Tables\Columns\TextColumn::make('book_identify')
                     ->label('معرف الكتاب')
+                    ->fontFamily('mono')
+                    ->size('xs')
                     ->searchable()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+
+                Tables\Columns\TextColumn::make('categories_list')
+                    ->label(__('Categories'))
+                    ->getStateUsing(fn (Book $record) => $record->categories->map->name()->all())
+                    ->badge()
+                    ->color('gray'),
+
+                // إظهار/إخفاء للزوار بنقرة واحدة
+                Tables\Columns\ToggleColumn::make('is_published')
+                    ->label(__('Visible to visitors'))
                     ->sortable(),
                 
                 Tables\Columns\TextColumn::make('user.name')
                     ->label('المستخدم')
                     ->searchable()
-                    ->sortable(),
-                
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+
+                // اسم اللغة بلغتها (القيم المخزنة متفاوتة: ar / arabic / en)
                 Tables\Columns\TextColumn::make('book_language')
                     ->label('لغة الكتاب')
+                    ->formatStateUsing(function (?string $state) {
+                        $site = app(\App\Services\BookSiteService::class);
+                        $lang = $site->normalizeLanguage($state);
+
+                        return $lang ? $site->nativeName($lang) : (string) $state;
+                    })
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'arabic' => 'success',
-                        'english' => 'info',
-                        default => 'gray',
-                    }),
+                    ->color('gray'),
                 
+                Tables\Columns\TextColumn::make('rights_status')
+                    ->label(__('Publishing rights'))
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state) => match ($state) {
+                        'public_domain' => __('Public domain'),
+                        'licensed' => __('Published with permission'),
+                        default => __('Protected'),
+                    })
+                    ->color(fn (?string $state) => match ($state) {
+                        'public_domain', 'licensed' => 'success',
+                        default => 'warning',
+                    }),
+
                 Tables\Columns\TextColumn::make('created_at')
                     ->label('تاريخ الإنشاء')
                     ->dateTime('Y-m-d H:i:s')
-                    ->sortable(),
-                
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+
                 Tables\Columns\TextColumn::make('updated_at')
                     ->label('تاريخ التحديث')
                     ->dateTime('Y-m-d H:i:s')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('book_language')
                     ->label('لغة الكتاب')
                     ->options(LanguageHelper::getLanguageOptionsForFormsEnglish()),
                 
+                Tables\Filters\SelectFilter::make('rights_status')
+                    ->label(__('Publishing rights'))
+                    ->options(['protected' => __('Protected'), 'public_domain' => __('Public domain'), 'licensed' => __('Published with permission')]),
+
+                Tables\Filters\SelectFilter::make('categories')
+                    ->label(__('Categories'))
+                    ->relationship('categories', 'slug')
+                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->name())
+                    ->multiple(),
+
+                Tables\Filters\TernaryFilter::make('is_published')
+                    ->label(__('Visible to visitors')),
+
                 Tables\Filters\SelectFilter::make('user_id')
                     ->label('المستخدم')
                     ->relationship('user', 'name'),
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
                 Tables\Actions\ViewAction::make(),
+                // حذف نهائي بكل الملفات والمخرجات (كان يحذف سجل الكتاب وحده ويترك الباقي يتيمًا)
+                self::purgeAction(Tables\Actions\Action::make('purge')),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\BulkAction::make('hide')
+                        ->label(__('Hide from visitors'))
+                        ->icon('heroicon-o-eye-slash')
+                        ->action(fn ($records) => $records->each->update(['is_published' => false]))
+                        ->deselectRecordsAfterCompletion(),
+                    Tables\Actions\BulkAction::make('show')
+                        ->label(__('Show to visitors'))
+                        ->icon('heroicon-o-eye')
+                        ->action(fn ($records) => $records->each->update(['is_published' => true]))
+                        ->deselectRecordsAfterCompletion(),
                 ]),
             ]);
+    }
+
+    /**
+     * إجراء الحذف النهائي (للجدول ولصفحة التعديل): نافذة تأكيد تذكر ما سيُحذف بالأرقام،
+     * وتطلب كتابة معرّف الكتاب حتى لا يُحذف كتاب بالخطأ.
+     *
+     * @template T of \Filament\Actions\Action|\Filament\Tables\Actions\Action
+     * @param  T  $action
+     * @return T
+     */
+    public static function purgeAction($action)
+    {
+        return $action
+            ->label(__('Delete permanently'))
+            ->icon('heroicon-o-trash')
+            ->color('danger')
+            ->modalHeading(fn (Book $record) => __('Delete permanently') . ' · ' . $record->book_identify)
+            ->modalDescription(function (Book $record) {
+                $s = app(\App\Services\BookPurgeService::class)->summary($record);
+
+                return __('This deletes the book and everything that belongs to it: :chapters chapter files, :outputs processing outputs, :covers covers, details in :languages languages:upload. It cannot be undone. To only take the book off the site, hide it instead.', [
+                    'chapters' => $s['chapters'], 'outputs' => $s['outputs'], 'covers' => $s['covers'], 'languages' => $s['languages'],
+                    'upload' => $s['upload'] ? __(', and the uploaded file') : '',
+                ]);
+            })
+            ->form(fn (Book $record) => [
+                Forms\Components\TextInput::make('confirm')
+                    ->label(__('Type the book identifier to confirm: :id', ['id' => $record->book_identify]))
+                    ->required()
+                    ->in([$record->book_identify])
+                    ->validationMessages(['in' => __('The identifier does not match.')]),
+            ])
+            ->modalSubmitActionLabel(__('Delete permanently'))
+            ->action(function (Book $record, $action) {
+                try {
+                    app(\App\Services\BookPurgeService::class)->purge($record);
+                } catch (\RuntimeException $e) {
+                    \Filament\Notifications\Notification::make()->title($e->getMessage())->danger()->send();
+                    $action->halt();
+                }
+                \Filament\Notifications\Notification::make()->title(__('The book and its files were deleted.'))->success()->send();
+            });
     }
 
     public static function getRelations(): array
     {
         return [
-            //
+            RelationManagers\BookInfosRelationManager::class,
         ];
     }
 

@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/** كتاب في مصدر خارجي (Standard Ebooks) جُمعت معلوماته، وقد يُجلب نصه إلى النظام */
+class SourceBook extends Model
+{
+    public const STATUSES = ['new', 'queued', 'downloading', 'imported', 'failed'];
+
+    protected $fillable = [
+        'source', 'url', 'single_page_url', 'title', 'title_ar', 'authors', 'translators',
+        'subjects', 'collections', 'publication_year', 'author_death_year', 'words',
+        'description', 'short_description_ar', 'summary_ar', 'public_domain_note',
+        'status', 'error', 'scheduled_at', 'started_at', 'sections', 'book_id', 'downloaded_at', 'raw',
+    ];
+
+    protected $casts = [
+        'authors' => 'array',
+        'translators' => 'array',
+        'subjects' => 'array',
+        'collections' => 'array',
+        'raw' => 'array',
+        'downloaded_at' => 'datetime',
+        'scheduled_at' => 'datetime',
+        'started_at' => 'datetime',
+    ];
+
+    /** سطر تحت الحالة في الجدول: متى يبدأ الجلب، ومنذ متى يعمل، ومتى انتهى */
+    public function progressNote(): ?string
+    {
+        return match ($this->status) {
+            'queued' => match (true) {
+                $this->scheduled_at && $this->scheduled_at->isFuture() => __('Starts :time', ['time' => $this->scheduled_at->diffForHumans()]),
+                // تجاوز موعده بدقيقتين ولم يبدأ: عامل الطابور متوقف أو مشغول بمهمة طويلة
+                $this->scheduled_at && $this->scheduled_at->lt(now()->subMinutes(2)) => __('Waiting for the queue worker since :time. Make sure the queue is running.', ['time' => $this->scheduled_at->diffForHumans()]),
+                default => __('Starting now…'),
+            },
+            'downloading' => __('Started :time. Usually under a minute.', ['time' => ($this->started_at ?? $this->updated_at)->diffForHumans()]),
+            'imported' => __(':count chapters', ['count' => (int) $this->sections]) . ' · ' . ($this->downloaded_at ?? $this->updated_at)->diffForHumans()
+                . ' · ' . ($this->hasArabicInfo() ? __('Arabic info ✓') : __('No Arabic info yet')),
+            'failed' => __('Failed :time. Hover for the reason; you can fetch again.', ['time' => $this->updated_at->diffForHumans()]),
+            default => null,
+        };
+    }
+
+    /** للكتاب المستورد سجل معلومات بالعربية؟ (يُنشأ آليًا بعد الجلب، أو يدويًا) */
+    public function hasArabicInfo(): bool
+    {
+        return (bool) $this->book?->bookInfos->firstWhere('language', 'Arabic');
+    }
+
+    public function book(): BelongsTo
+    {
+        return $this->belongsTo(Book::class);
+    }
+
+    /** "الاسم العربي (Name)" لكل مؤلف */
+    public function authorNames(): string
+    {
+        return collect($this->authors ?? [])
+            ->map(fn ($a) => ($a['name_ar'] ?? '') !== '' && $a['name_ar'] !== $a['name'] ? "{$a['name_ar']} ({$a['name']})" : $a['name'])
+            ->implode('، ');
+    }
+
+    /**
+     * كتاب مترجم؟ الموقع يضع اسم المترجم جزءًا ثالثًا في الرابط
+     * (/ebooks/italo-svevo/confessions-of-zeno/beryl-de-zoete) حتى إن لم تُقرأ صفحته.
+     */
+    public function isTranslated(): bool
+    {
+        if (! empty($this->translators)) {
+            return true;
+        }
+        $path = trim((string) parse_url($this->url, PHP_URL_PATH), '/');
+
+        return count(explode('/', $path)) >= 4;
+    }
+
+    /** يصلح ملكًا عامًا بحساب النظام (70 سنة من وفاة آخر المؤلفين لغير العربي)؟ */
+    public function isPublicDomain(): bool
+    {
+        $until = Book::protectedUntilYear($this->author_death_year, 'en');
+
+        return $until !== null && $until < (int) date('Y') && ! $this->isTranslated();
+    }
+}

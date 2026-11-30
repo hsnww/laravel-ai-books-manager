@@ -38,54 +38,23 @@ class FileManagerService
      */
     public function splitFile($bookId, $filename, $marker = '#####')
     {
+        // التقسيم في مكان الملف من الكتاب: الأجزاء تأخذ رقمه وما يليه، والفصول اللاحقة تُزاح
+        // مع روابط مخرجاتها (كان الترقيم يبدأ من 0001 فيتداخل مع الملفات الموجودة)
         try {
-            $bookDir = $this->getBookDirectory($bookId);
-            $filePath = $bookDir . '/' . $filename;
-            
-            if (!file_exists($filePath)) {
-                return ['success' => false, 'message' => 'الملف غير موجود'];
+            $book = $this->bookOrFolder($bookId);
+            $result = app(ChapterFilesService::class)->split($book, basename($filename), $marker);
+
+            $message = __('The file was split into :count chapters.', ['count' => count($result['parts'])]);
+            if ($result['shifted']) {
+                $message .= ' ' . __(':count later chapters were renumbered; their outputs stay linked.', ['count' => $result['shifted']]);
             }
-            
-            $content = file_get_contents($filePath);
-            $sections = explode($marker, $content);
-            $chapters = [];
-            
-            foreach ($sections as $index => $section) {
-                $section = trim($section);
-                if (!empty($section)) {
-                    $lines = explode("\n", $section);
-                    $title = trim($lines[0]);
-                    $cleanTitle = $this->sanitizeFilename($title);
-                    
-                    $chapters[] = [
-                        'title' => $title,
-                        'content' => $section,
-                        'filename' => sprintf('%04d_%s.txt', $index + 1, $cleanTitle),
-                        'word_count' => str_word_count($section)
-                    ];
-                }
+            if ($result['stale']) {
+                $message .= ' ' . __(':count outputs of the split file covered the whole text before splitting; reprocess its parts.', ['count' => $result['stale']]);
             }
-            
-            // إنشاء نسخة احتياطية
-            $this->createBackup($bookId, $filename);
-            
-            // حفظ الفصول الجديدة
-            foreach ($chapters as $chapter) {
-                $chapterPath = $bookDir . '/' . $chapter['filename'];
-                file_put_contents($chapterPath, $chapter['content']);
-            }
-            
-            // حذف الملف الأصلي بعد التقسيم
-            if (file_exists($filePath)) {
-                unlink($filePath);
-            }
-            
-            return [
-                'success' => true, 
-                'message' => 'تم تقسيم الملف إلى ' . count($chapters) . ' فصل',
-                'chapters' => $chapters
-            ];
-            
+
+            return ['success' => true, 'message' => $message, 'chapters' => $result['parts']];
+        } catch (\RuntimeException $e) {
+            return ['success' => false, 'message' => $e->getMessage()];
         } catch (\Exception $e) {
             Log::error('Error splitting file: ' . $e->getMessage());
             return ['success' => false, 'message' => 'خطأ في تقسيم الملف: ' . $e->getMessage()];
@@ -189,51 +158,24 @@ class FileManagerService
                 copy($file, $backupDir . '/' . $filename);
             }
             
-            $renamedFiles = [];
-            $errors = [];
-            
+            // إعادة الترقيم عبر خدمة الفصول: تبديل الأرقام آمن، وروابط المخرجات والفصول المخفية تتبع الملفات
+            $book = $this->bookOrFolder($bookId);
+            $order = [];
             foreach ($reorderData as $item) {
-                $oldFilename = $item['filename'];
-                $newOrder = $item['new_order'];
-                
-                $oldPath = $bookDir . '/' . $oldFilename;
-                
-                if (!file_exists($oldPath)) {
-                    $errors[] = "الملف $oldFilename غير موجود";
-                    continue;
-                }
-                
-                // استخراج العنوان
-                if (preg_match('/^\d+_(.+?)\.txt$/', $oldFilename, $matches)) {
-                    $title = $matches[1];
-                } else {
-                    $title = pathinfo($oldFilename, PATHINFO_FILENAME);
-                }
-                
-                $newFilename = sprintf("%04d_%s.txt", $newOrder, $title);
-                $newPath = $bookDir . '/' . $newFilename;
-                
-                // التحقق من التعارض
-                if (file_exists($newPath) && $oldPath !== $newPath) {
-                    $counter = 1;
-                    do {
-                        $newFilename = sprintf("%04d_%s_%d.txt", $newOrder, $title, $counter);
-                        $newPath = $bookDir . '/' . $newFilename;
-                        $counter++;
-                    } while (file_exists($newPath));
-                }
-                
-                if (rename($oldPath, $newPath)) {
-                    $renamedFiles[] = [
-                        'old' => $oldFilename,
-                        'new' => $newFilename,
-                        'order' => $newOrder
-                    ];
-                } else {
-                    $errors[] = "فشل في إعادة تسمية $oldFilename إلى $newFilename";
-                }
+                $order[basename($item['filename'])] = (int) $item['new_order'];
             }
-            
+            try {
+                $done = app(ChapterFilesService::class)->renumber($book, $order);
+            } catch (\RuntimeException $e) {
+                return ['success' => false, 'message' => $e->getMessage()];
+            }
+
+            $renamedFiles = [];
+            foreach ($done as $old => $new) {
+                $renamedFiles[] = ['old' => $old, 'new' => $new, 'order' => (int) $new];
+            }
+            $errors = [];
+
             return [
                 'success' => true,
                 'message' => 'تم إعادة ترتيب ' . count($renamedFiles) . ' فصل بنجاح',
@@ -336,6 +278,26 @@ class FileManagerService
     }
     
     /**
+     * سجل الكتاب، أو كائن غير محفوظ يمثل المجلد وحده: بعض المجلدات القديمة (2025) لها ملفات
+     * دون سجل في جدول الكتب، فيعمل التقسيم وإعادة الترتيب على الملفات فقط بلا روابط مخرجات.
+     */
+    private function bookOrFolder(string $bookId): \App\Models\Book
+    {
+        $book = \App\Models\Book::where('book_identify', basename($bookId))->first();
+        if ($book) {
+            return $book;
+        }
+        if (! is_dir($this->getBookDirectory(basename($bookId)))) {
+            throw new \RuntimeException(__('The book folder was not found.'));
+        }
+
+        $folder = new \App\Models\Book();
+        $folder->book_identify = basename($bookId);
+
+        return $folder;
+    }
+
+    /**
      * إنشاء نسخة احتياطية
      */
     private function createBackup($bookId, $filename)
@@ -362,7 +324,7 @@ class FileManagerService
      */
     private function getBookDirectory($bookId)
     {
-        return storage_path('app/public/extracted_texts/' . $bookId);
+        return storage_path('app/private/books/extracted_texts/' . $bookId);
     }
     
     /**
@@ -371,7 +333,9 @@ class FileManagerService
     private function sanitizeFilename($title)
     {
         // إزالة الأحرف الخاصة والمسافات
-        $clean = preg_replace('/[^a-zA-Z0-9_\-\x{0600}-\x{06FF}]/u', '_', $title);
+        // كل الحروف والأرقام بأي لغة (كان يقتصر على اللاتينية والعربية فتضيع أسماء الفصول الروسية)
+        $clean = preg_replace('/[^\p{L}\p{N}_\-]/u', '_', $title);
+        $clean = mb_substr($clean, 0, 80);
         $clean = preg_replace('/_+/', '_', $clean);
         $clean = trim($clean, '_');
         
@@ -387,9 +351,88 @@ class FileManagerService
     }
 
     /**
+     * يطابق سجلات file_managers لملفات فصول كتاب مع ما على القرص فعلًا: يضيف الجديد، ويحدّث الحجم
+     * والتاريخ، ويحذف سجلات الملفات التي لم تعد موجودة. يُستدعى بعد كل عملية على الملفات
+     * (تقسيم، دمج، حذف، ترتيب، إعادة تسمية، استيراد) لتطابق صفحات لوحة الإدارة القرص.
+     *
+     * @return array{added: int, updated: int, removed: int}
+     */
+    public function syncBook(string $bookId): array
+    {
+        $bookId = basename($bookId);
+        $dir = $this->getBookDirectory($bookId);
+        $onDisk = [];
+        foreach (glob($dir . '/*.txt') ?: [] as $file) {
+            $onDisk["{$bookId}/" . basename($file)] = $file;
+        }
+
+        $rows = \App\Models\FileManager::where('folder', 'extracted_texts')
+            ->where(fn ($q) => $q->where('book_folder', $bookId)->orWhere('path', 'like', addcslashes($bookId, '%_\\') . '/%'))
+            ->get();
+
+        $stats = ['added' => 0, 'updated' => 0, 'removed' => 0];
+        foreach ($rows as $row) {
+            if (! isset($onDisk[$row->path])) {
+                $row->delete(); // ملف حُذف أو قُسّم أو أُعيدت تسميته
+                $stats['removed']++;
+            }
+        }
+
+        $existing = $rows->keyBy('path');
+        foreach ($onDisk as $path => $file) {
+            $values = [
+                'name' => basename($file),
+                'size' => filesize($file),
+                'type' => 'txt',
+                'url' => route('book-files.show', "extracted_texts/{$path}"),
+                'folder' => 'extracted_texts',
+                'book_folder' => $bookId,
+                'modified_at' => date('Y-m-d H:i:s', filemtime($file)),
+            ];
+            if ($row = $existing->get($path)) {
+                $row->fill($values);
+                if ($row->isDirty()) {
+                    $row->save();
+                    $stats['updated']++;
+                }
+            } else {
+                \App\Models\FileManager::create(['path' => $path] + $values);
+                $stats['added']++;
+            }
+        }
+
+        return $stats;
+    }
+
+    /**
      * مزامنة ملفات المجلدات مع قاعدة البيانات
      */
     public function syncFiles()
+    {
+        // ملفات الفصول (ما تعرضه صفحة إدارة الملفات): مطابقة كاملة مع القرص لكل كتاب.
+        // مجلدا processed_texts وuploads لهما صيغ مسارات مختلفة في السجلات القديمة، فلا تُلمس
+        // تجنبًا لتكرار السجلات أو حذف سجلات الرفع.
+        $totals = ['added' => 0, 'updated' => 0, 'removed' => 0];
+        $books = array_map('basename', glob(storage_path('app/private/books/extracted_texts/*'), GLOB_ONLYDIR) ?: []);
+        // ومجلدات لها سجلات ولم تعد على القرص
+        $books = array_unique(array_merge($books, \App\Models\FileManager::where('folder', 'extracted_texts')->whereNotNull('book_folder')->distinct()->pluck('book_folder')->all()));
+
+        foreach ($books as $bookId) {
+            foreach ($this->syncBook($bookId) as $key => $n) {
+                $totals[$key] += $n;
+            }
+        }
+
+        return [
+            'success' => true,
+            'message' => __('Chapter files synced for :books books: :added added, :updated updated, :removed removed.', [
+                'books' => count($books), 'added' => $totals['added'], 'updated' => $totals['updated'], 'removed' => $totals['removed'],
+            ]),
+        ];
+    }
+
+    /** @deprecated المزامنة القديمة لكل المجلدات (المسار العام القديم) — غير مستخدمة */
+    public function syncFilesLegacy()
     {
         try {
             $this->info("بدء مزامنة ملفات المجلدات...");
@@ -455,7 +498,7 @@ class FileManagerService
                     $modifiedAt = filemtime($filePath);
                     
                     // إنشاء URL للملف
-                    $url = url("storage/$folderName/$relativePath");
+                    $url = route('book-files.show', "$folderName/$relativePath");
                     
                     // استخراج اسم مجلد الكتاب من المسار
                     $bookFolder = null;

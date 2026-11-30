@@ -22,6 +22,9 @@
             line-height: 1.4;
         }
         
+        /* ملف سبقت معالجته بالنوع واللغة المختارين */
+        .file-card.is-done { background: #f0fdf4; border-color: #86efac; }
+        .file-card.is-partial { background: #fffbeb; border-color: #fcd34d; }
         .file-card {
             min-height: 80px;
             display: flex;
@@ -94,8 +97,37 @@
                  {{ __('File Selection') }}
              </h2>
              
+             @php
+                 $site = app(\App\Services\BookSiteService::class);
+                 // اسم مختصر لكل نوع معالجة في شارات الملفات
+                 $typeLabels = [
+                     'enhance' => __('Enhanced'), 'translate' => __('Translation'), 'summarize' => __('Summary'),
+                     'improve_format' => __('Key points'), 'blog_article' => __('Article'), 'extract_info' => __('Book info'),
+                     'x_thread' => 'X', 'reading_guide' => __('Reading guide'), 'audience' => __('Audience'), 'glossary' => __('Glossary'),
+                 ];
+                 $codes = fn (array $languages) => collect($languages)->map(fn ($l) => strtoupper($site->code($l)))->implode('·');
+             @endphp
+
+             {{-- ما عولج للكتاب كله (معالجة مدمجة: مقال، معلومات، دليل...) --}}
+             @if (! empty($processed['book']))
+                 <div class="mb-4 rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 text-sm text-stone-700 flex flex-wrap items-center gap-2">
+                     <span class="text-stone-500"><i class="fas fa-book me-1"></i>{{ __('Done for the book (merged):') }}</span>
+                     @foreach ($processed['book'] as $type => $languages)
+                         <span class="px-2 py-0.5 rounded-full bg-white border border-stone-200 text-xs">
+                             <i class="fas fa-check text-green-600 me-0.5"></i>{{ $typeLabels[$type] ?? $type }} <span dir="ltr" class="text-stone-400">{{ $codes($languages) }}</span>
+                         </span>
+                     @endforeach
+                 </div>
+             @endif
+
              <!-- Select All / Deselect All Buttons -->
-             <div class="mb-4 flex gap-2">
+             <div class="mb-4 flex flex-wrap items-center gap-2">
+                 <button type="button" id="selectRemainingBtn" disabled
+                         class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg transition duration-200 disabled:opacity-40 disabled:cursor-not-allowed"
+                         title="{{ __('Choose a processing type and an output language first') }}">
+                     <i class="fas fa-filter me-2"></i>{{ __('Select unprocessed only') }}
+                 </button>
+                 <span id="processedCounter" class="text-sm text-gray-600 ms-auto"></span>
                  <button type="button" id="selectAllBtn" 
                          class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition duration-200">
                      <i class="fas fa-check-square me-2"></i>
@@ -116,7 +148,7 @@
                     $number = preg_match('/^(\d+)_(.+)$/u', $base, $m) ? (int) $m[1] : null;
                     $title = str_replace('_', ' ', $number !== null ? $m[2] : $base);
                 @endphp
-                <div class="border rounded-lg p-3 hover:bg-gray-50 file-card">
+                <div class="border rounded-lg p-3 hover:bg-gray-50 file-card" data-file="{{ $file['filename'] }}">
                     {{-- gap بدل space-x: يعمل في الاتجاهين (space-x لا يعمل مع RTL) --}}
                     <label class="flex items-start gap-3 cursor-pointer">
                         <input type="checkbox" name="selected_files[]" value="{{ $file['filename'] }}"
@@ -132,6 +164,17 @@
                             <div class="text-xs text-gray-500 mt-1">
                                 <span dir="ltr">{{ number_format($file['file_size'] / 1024, 1) }} KB</span>
                             </div>
+                            {{-- ما سبقت معالجته لهذا الملف: النوع ولغاته --}}
+                            @if (! empty($processed['files'][$file['filename']]))
+                                <div class="mt-2 flex flex-wrap gap-1">
+                                    @foreach ($processed['files'][$file['filename']] as $type => $languages)
+                                        <span class="px-1.5 py-0.5 rounded bg-green-50 text-green-800 text-[11px] leading-tight" title="{{ implode(', ', $languages) }}">
+                                            {{ $typeLabels[$type] ?? $type }} <span dir="ltr" class="opacity-70">{{ $codes($languages) }}</span>
+                                        </span>
+                                    @endforeach
+                                </div>
+                            @endif
+                            <div class="file-status text-xs font-medium mt-1"></div>
                         </div>
                     </label>
                 </div>
@@ -351,6 +394,13 @@
                 <strong id="providerNoticeName"></strong>
                 <span class="text-sm text-blue-700" dir="ltr" id="providerNoticeModel"></span>
             </div>
+            <label class="mb-4 flex items-start gap-3 rounded-lg bg-green-50 border border-green-200 px-4 py-3 cursor-pointer">
+                <input type="checkbox" id="skipProcessed" checked class="mt-1 h-4 w-4 text-green-600 rounded">
+                <span>
+                    <span class="font-medium text-green-900">{{ __('Skip previously processed files') }}</span>
+                    <span class="block text-sm text-green-800">{{ __('A file that already has this output in this language is skipped: no duplicates and no cost. Untick to process it again and replace its output.') }}</span>
+                </span>
+            </label>
             <button id="processBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition duration-200">
                 <i class="fas fa-play me-2"></i>
                 {{ __('Start Processing') }}
@@ -399,6 +449,51 @@
     </div>
 
          <script>
+         // ---- ما سبقت معالجته: تمييز البطاقات، والعداد، و"غير المعالجة فقط" ----
+         const processedMap = @json((object) $processed['files']);
+         const perFileTypes = @json($perFileTypes);
+         const fileCards = Array.from(document.querySelectorAll('.file-card[data-file]'));
+         const chosenTypes = () => Array.from(document.querySelectorAll('input[name="processing_options[]"]:checked'))
+             .map(cb => cb.value).filter(t => perFileTypes.includes(t));
+         const chosenLanguage = () => document.getElementById('target_language').value;
+         const doneTypes = (file, types, lang) => types.filter(t => ((processedMap[file] || {})[t] || []).includes(lang));
+
+         function refreshProcessedState() {
+             const types = chosenTypes();
+             const lang = chosenLanguage();
+             const ready = types.length > 0 && lang !== '';
+             let done = 0;
+             fileCards.forEach(card => {
+                 const status = card.querySelector('.file-status');
+                 const count = ready ? doneTypes(card.dataset.file, types, lang).length : 0;
+                 const full = ready && count === types.length;
+                 card.classList.toggle('is-done', full);
+                 card.classList.toggle('is-partial', ready && count > 0 && !full);
+                 status.className = 'file-status text-xs font-medium mt-1 ' + (full ? 'text-green-700' : 'text-amber-700');
+                 status.textContent = full ? @js('✓ ' . __('Already processed')) : (ready && count > 0 ? @js(__('Partly processed')) : '');
+                 if (full) done++;
+             });
+             const counter = document.getElementById('processedCounter');
+             counter.textContent = ready
+                 ? @js(__(':done of :total files already processed for this type and language')).replace(':done', done).replace(':total', fileCards.length)
+                 : '';
+             document.getElementById('selectRemainingBtn').disabled = !ready;
+         }
+
+         document.getElementById('selectRemainingBtn').addEventListener('click', function () {
+             const types = chosenTypes();
+             const lang = chosenLanguage();
+             fileCards.forEach(card => {
+                 card.querySelector('input[name="selected_files[]"]').checked = doneTypes(card.dataset.file, types, lang).length < types.length;
+             });
+         });
+         document.querySelectorAll('input[name="processing_options[]"]').forEach(cb => cb.addEventListener('change', refreshProcessedState));
+         document.getElementById('target_language').addEventListener('change', refreshProcessedState);
+         refreshProcessedState();
+
+         // نوع ولغة التشغيلة الحالية: لتحديث البطاقات بعد نجاح كل ملف دون إعادة تحميل الصفحة
+         let currentRun = { types: [], lang: '' };
+
          // Select All / Deselect All functionality for files
          document.getElementById('selectAllBtn').addEventListener('click', function() {
              document.querySelectorAll('input[name="selected_files[]"]').forEach(checkbox => {
@@ -472,6 +567,8 @@
                 return;
             }
             
+            currentRun = { types: processingOptions.filter(t => perFileTypes.includes(t)), lang: targetLanguage };
+
             // Show loading
             document.getElementById('loading').style.display = 'block';
             document.getElementById('processBtn').disabled = true;
@@ -496,6 +593,7 @@
                         output_method: outputMethod,
                         target_language: targetLanguage,
                         ai_provider: provider.value,
+                        skip_processed: document.getElementById('skipProcessed').checked,
                         run_id: runId,
                         offset: offset,
                         max_duration_seconds: 60
@@ -562,8 +660,18 @@
             let html = '';
             
             results.forEach(result => {
+                // ملف نجحت معالجته الآن: يُضاف لما سبقت معالجته فتتحدث بطاقته
+                if (result.success && !result.skipped && processedMap !== undefined && currentRun.lang) {
+                    processedMap[result.filename] = processedMap[result.filename] || {};
+                    currentRun.types.forEach(t => {
+                        processedMap[result.filename][t] = processedMap[result.filename][t] || [];
+                        if (!processedMap[result.filename][t].includes(currentRun.lang)) processedMap[result.filename][t].push(currentRun.lang);
+                    });
+                }
+
                 const statusClass = result.success ? 'success' : 'error';
-                const statusIcon = result.success ? 'fas fa-check-circle text-green-600' : 'fas fa-exclamation-circle text-red-600';
+                const statusIcon = result.skipped ? 'fas fa-forward text-gray-500'
+                    : (result.success ? 'fas fa-check-circle text-green-600' : 'fas fa-exclamation-circle text-red-600');
                 
                 html += `
                     <div class="result-item ${statusClass}">
@@ -575,9 +683,11 @@
                             ${result.processing_time ? `<span class="text-sm text-gray-600">${result.processing_time}ms</span>` : ''}
                         </div>
                         
-                        ${result.success ? 
-                            `<div class="text-sm text-gray-700">تمت المعالجة بنجاح</div>` :
-                            `<div class="text-sm text-red-700">${result.error}</div>`
+                        ${result.skipped
+                            ? `<div class="text-sm text-gray-500">${result.message}</div>`
+                            : (result.success
+                                ? `<div class="text-sm text-gray-700">تمت المعالجة بنجاح</div>`
+                                : `<div class="text-sm text-red-700">${result.error}</div>`)
                         }
                     </div>
                 `;
@@ -585,6 +695,7 @@
             
             contentDiv.innerHTML = html;
             resultsDiv.style.display = 'block';
+            refreshProcessedState();
         }
         
         // Global variables for history pagination

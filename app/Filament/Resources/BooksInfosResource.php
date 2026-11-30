@@ -55,20 +55,21 @@ class BooksInfosResource extends Resource
                 Forms\Components\TextInput::make('title')
                     ->label('العنوان')
                     ->required()
-                    ->maxLength(255),
+                    ->maxLength(500),
                 Forms\Components\TextInput::make('author')
                     ->label('المؤلف')
                     ->required()
-                    ->maxLength(255),
+                    ->maxLength(500),
                 Forms\Components\Textarea::make('book_summary')
                     ->label('ملخص الكتاب')
-                    ->required()
                     ->maxLength(65535)
                     ->columnSpanFull(),
-                Forms\Components\TextInput::make('language')
+                // القيم المخزنة أسماء اللغات (English, Arabic...) كما يستخدمها الموقع
+                Forms\Components\Select::make('language')
                     ->label('اللغة')
-                    ->required()
-                    ->maxLength(50),
+                    ->options(fn () => app(\App\Services\BookSiteService::class)->knownLanguages())
+                    ->searchable()
+                    ->required(),
             ]);
     }
 
@@ -107,12 +108,7 @@ class BooksInfosResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('language')
                     ->label('اللغة')
-                    ->options([
-                        'ar' => 'العربية',
-                        'en' => 'الإنجليزية',
-                        'fr' => 'الفرنسية',
-                        'es' => 'الإسبانية',
-                    ]),
+                    ->options(fn () => app(\App\Services\BookSiteService::class)->knownLanguages()),
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),

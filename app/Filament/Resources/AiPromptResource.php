@@ -17,6 +17,12 @@ class AiPromptResource extends Resource
     protected static ?string $model = AiPrompt::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-cpu-chip';
+
+    /** تعليمات النماذج تؤثر على كل المعالجات: للإدارة فقط، لا لمن مُنح books.manage وحدها */
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->hasRole(['super_admin', 'admin']);
+    }
     protected static ?string $navigationGroup = null;
     protected static ?string $navigationLabel = null;
 

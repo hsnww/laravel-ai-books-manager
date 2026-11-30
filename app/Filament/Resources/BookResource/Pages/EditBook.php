@@ -13,7 +13,9 @@ class EditBook extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            Actions\DeleteAction::make(),
+            // حذف نهائي بكل الملفات والمخرجات، ثم العودة إلى قائمة الكتب
+            BookResource::purgeAction(Actions\Action::make('purge'))
+                ->after(fn () => $this->redirect(BookResource::getUrl('index'))),
         ];
     }
 }

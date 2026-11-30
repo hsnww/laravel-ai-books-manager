@@ -175,7 +175,7 @@
                 <a href="{{ route('pdf-viewer.download', $file->id) }}" class="btn btn-primary">
                     📥 تحميل الملف
                 </a>
-                <a href="{{ (auth()->user()?->isSiteAdmin()) ? route('filament.admin.resources.file-managers.index') : route('books.index') }}" class="btn btn-secondary">
+                <a href="{{ (auth()->user()?->canManageBooks()) ? route('filament.admin.resources.file-managers.index') : route('books.index') }}" class="btn btn-secondary">
                     ← العودة للقائمة
                 </a>
             </div>
@@ -183,15 +183,15 @@
         
         <div class="pdf-container">
             @php
-                $filePath = storage_path('app/public/' . $file->path);
-                $uploadsPath = storage_path('app/public/uploads/' . $file->name);
+                $filePath = storage_path('app/private/books/' . $file->path);
+                $uploadsPath = storage_path('app/private/books/uploads/' . $file->name);
                 $fileExists = file_exists($filePath) || file_exists($uploadsPath);
                 $displayPath = file_exists($filePath) ? $file->path : 'uploads/' . $file->name;
             @endphp
             
             @if($fileExists)
                 <iframe 
-                    src="{{ Storage::url($displayPath) }}#toolbar=1&navpanes=1&scrollbar=1" 
+                    src="{{ route('book-files.show', $displayPath) }}#toolbar=1&navpanes=1&scrollbar=1" 
                     class="pdf-viewer"
                     title="عرض PDF - {{ $file->name }}"
                 >

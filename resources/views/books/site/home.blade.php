@@ -1,8 +1,5 @@
 @extends('books.site.layout')
 
-@section('title', __('Book home'))
-@section('description', $site->excerpt($info?->book_summary, 160))
-
 @php
     $first = $chapters->first();
     $hours = intdiv($stats['minutes'], 60);
@@ -14,11 +11,29 @@
 @section('content')
     <!-- رأس الكتاب -->
     <section class="bg-gradient-to-b from-white to-stone-50 border-b border-stone-200">
-        <div class="max-w-4xl mx-auto px-4 py-12 sm:py-16" dir="{{ $contentDir }}">
+        <div class="max-w-4xl mx-auto px-4 py-12 sm:py-16 {{ $cover ? 'md:flex md:items-start md:gap-10' : '' }}" dir="{{ $contentDir }}">
+            @if ($cover)
+                {{-- الغلاف أول ما يُرى في الصفحة: يُحمَّل فورًا لا متأخرًا --}}
+                <x-book-cover :cover="$cover" loading="eager" fetchpriority="high"
+                              class="w-52 md:w-64 shrink-0 rounded-xl shadow-lg ring-1 ring-black/5 mx-auto md:mx-0 mb-8 md:mb-0" />
+            @endif
+            <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2 mb-5 text-xs">
                 <span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 font-medium">
                     <i class="fas fa-globe me-1"></i>{{ $site->nativeName($language) }}
                 </span>
+                @if ($book->fullTextPublic())
+                    <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">
+                        <i class="fas fa-unlock me-1"></i>{{ $rights === 'licensed' ? __('Published with permission') : __('Public domain') }}
+                    </span>
+                @else
+                    <span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800" title="{{ __('Summaries and reviews only; the full text is protected by copyright.') }}">
+                        <i class="fas fa-copyright me-1"></i>{{ __('Summaries and reviews') }}
+                    </span>
+                @endif
+                @if ($privateView)
+                    <span class="px-2.5 py-1 rounded-full bg-stone-800 text-white"><i class="fas fa-eye-slash me-1"></i>{{ __('Full text visible to you only') }}</span>
+                @endif
                 @if ($stats['languages'] > 1)
                     <span class="px-2.5 py-1 rounded-full bg-stone-100 text-stone-600">
                         {{ __('Available in :count languages', ['count' => $stats['languages']]) }}
@@ -26,7 +41,13 @@
                 @endif
             </div>
 
-            <h1 class="reader-heading text-3xl sm:text-5xl font-bold text-stone-900 leading-tight">{{ $bookTitle }}</h1>
+            <h1 class="reader-heading text-3xl sm:text-5xl font-bold text-stone-900 leading-tight">
+                {{ $bookTitle }}
+                {{-- العنوان الفرعي جزء من العنوان (لمحركات البحث وقارئات الشاشة) بخط أصغر --}}
+                @if ($info?->subtitle)
+                    <span class="block mt-3 text-lg sm:text-2xl font-medium text-stone-500 leading-snug">{{ $info->subtitle }}</span>
+                @endif
+            </h1>
 
             @if ($info?->author)
                 <p class="mt-4 text-lg text-stone-600">
@@ -42,18 +63,33 @@
 
             @if ($first)
                 <div class="mt-8 flex flex-wrap gap-3">
-                    <a href="{{ route('books.site.chapter', [$book->book_identify, $lang, $first->number]) }}"
+                    @if ($first->has_text)
+                    <a href="{{ $site->url($book, $language, 'chapter', $first) }}"
                        class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 text-white font-medium shadow-sm hover:bg-blue-700">
                         <i class="fas fa-book-reader"></i>{{ __('Start reading') }}
                     </a>
+                    @endif
                     @if ($hasSummaries)
-                        <a href="{{ route('books.site.summary', [$book->book_identify, $lang]) }}"
+                        <a href="{{ $site->url($book, $language, 'summaries') }}"
                            class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-stone-700 font-medium ring-1 ring-stone-300 hover:bg-stone-50">
                             <i class="fas fa-align-left"></i>{{ __('Read the summary') }}
                         </a>
                     @endif
+                    @if ($hasKeyPoints)
+                        <a href="{{ $site->url($book, $language, 'key_points') }}"
+                           class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-stone-700 font-medium ring-1 ring-stone-300 hover:bg-stone-50">
+                            <i class="fas fa-list-check"></i>{{ __('Key points') }}
+                        </a>
+                    @endif
+                    @if ($purchaseUrl)
+                        <a href="{{ $purchaseUrl }}" target="_blank" rel="noopener sponsored"
+                           class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-stone-700 font-medium ring-1 ring-stone-300 hover:bg-stone-50">
+                            <i class="fas fa-shopping-cart"></i>{{ __('Buy the book') }}
+                        </a>
+                    @endif
                 </div>
             @endif
+            </div>
         </div>
     </section>
 
@@ -74,6 +110,16 @@
         </dl>
     </section>
 
+    <!-- لمن هذا الكتاب؟ -->
+    @if ($audience)
+        <section id="audience" class="max-w-4xl mx-auto px-4 pb-10 scroll-mt-20">
+            <div class="rounded-2xl bg-blue-50/60 ring-1 ring-blue-100 p-6 sm:p-8" dir="{{ $contentDir }}">
+                <h2 class="text-xl font-bold text-stone-900 mb-3"><i class="fas fa-user-check me-2 text-blue-500"></i>{{ $audience->title ?: __('Who is this book for?') }}</h2>
+                <div class="reader reader-body">{!! $site->render($audience->content) !!}</div>
+            </div>
+        </section>
+    @endif
+
     <!-- ملخص الكتاب كاملًا (معالجة "ملف واحد مدمج") -->
     @if ($bookSummary)
         <section id="book-summary" class="max-w-4xl mx-auto px-4 pb-10 scroll-mt-20">
@@ -90,9 +136,9 @@
 
         <ol class="bg-white rounded-2xl ring-1 ring-stone-200 divide-y divide-stone-100 overflow-hidden">
             @foreach ($chapters as $chapter)
-                <li>
-                    <a href="{{ route('books.site.chapter', [$book->book_identify, $lang, $chapter->number]) }}"
-                       class="group flex gap-4 p-4 sm:p-5 hover:bg-stone-50">
+                <li class="flex items-stretch">
+                    <a href="{{ $site->entryUrl($book, $language, $chapter) }}"
+                       class="group flex-1 min-w-0 flex gap-4 p-4 sm:p-5 hover:bg-stone-50">
                         <span class="shrink-0 w-9 h-9 grid place-items-center rounded-full bg-stone-100 text-sm font-semibold text-stone-600 tabular-nums group-hover:bg-blue-600 group-hover:text-white">
                             {{ $loop->iteration }}
                         </span>
@@ -109,6 +155,12 @@
                             <span class="tabular-nums">{{ __(':m min', ['m' => max(1, (int) ceil($chapter->words / 200))]) }}</span>
                         </span>
                     </a>
+                    @can('manage-books')
+                        <a href="{{ route('book-outputs.show', ['bookIdentify' => $book->book_identify, 'file' => $chapter->file]) }}"
+                           class="shrink-0 w-12 grid place-items-center text-stone-300 hover:text-red-600 hover:bg-red-50" title="{{ __('Manage chapter') }}" aria-label="{{ __('Manage chapter') }}">
+                            <i class="fas fa-tools"></i>
+                        </a>
+                    @endcan
                 </li>
             @endforeach
         </ol>
@@ -120,7 +172,7 @@
             <h2 class="text-xl font-bold text-stone-900 mb-4">{{ __('Articles about this book') }}</h2>
             <div class="grid sm:grid-cols-2 gap-4">
                 @foreach ($articles as $article)
-                    <a href="{{ route('books.site.article', [$book->book_identify, $lang, $article->id]) }}"
+                    <a href="{{ $site->url($book, $language, 'article', $article) }}"
                        dir="{{ $contentDir }}"
                        class="group block bg-white rounded-2xl ring-1 ring-stone-200 p-5 hover:ring-blue-300 hover:shadow-sm">
                         <span class="text-xs text-blue-700 font-medium"><i class="fas fa-newspaper me-1"></i>{{ __('Article') }}</span>

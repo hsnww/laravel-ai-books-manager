@@ -104,6 +104,17 @@ class FileManagerResource extends Resource
                     ->searchable()
                     ->sortable()
                     ->weight('bold'),
+                // عنوان الكتاب بلغته الأصلية، والعنوان الفرعي تحته
+                Tables\Columns\TextColumn::make('book_title')
+                    ->label(__('Book title'))
+                    ->getStateUsing(fn (FileManager $record) => \App\Support\AdminBookInfo::display(self::bookFor($record))?->title ?? '—')
+                    ->description(fn (FileManager $record) => \App\Support\AdminBookInfo::display(self::bookFor($record))?->subtitle)
+                    // المرور على العنوان يعرض العنوان الأصلي حين يكون المعروض ترجمة
+                    ->tooltip(fn ($record) => \App\Support\AdminBookInfo::originalTooltip(self::bookFor($record)))
+                    ->wrap()
+                    // عمود العنوان والوصف تحته: عرض أدنى حتى لا يُضغط بين الأعمدة الأخرى
+                    ->extraHeaderAttributes(['style' => 'min-width: 22rem'])
+                    ->extraCellAttributes(['style' => 'min-width: 22rem']),
                 Tables\Columns\TextColumn::make('folder_type')
                     ->label(__('Folder Type'))
                     ->getStateUsing(function (FileManager $record) {
@@ -199,6 +210,21 @@ class FileManagerResource extends Resource
                 return $query->whereIn('id', $groupedIds)->orderBy('modified_at', 'desc');
             })
             ->actions([
+                // تعديل العنوان والعنوان الفرعي والمؤلف (ينعكس على صفحة الكتاب والغلاف)
+                Action::make('edit_title')
+                    ->label(__('Edit title'))
+                    ->icon('heroicon-o-pencil-square')
+                    ->color('gray')
+                    ->visible(fn (FileManager $record) => (bool) self::bookFor($record))
+                    ->modalHeading(fn (FileManager $record) => __('Book title') . ' · ' . self::extractBookId($record->path))
+                    ->modalWidth('2xl')
+                    ->fillForm(fn (FileManager $record) => \App\Support\BookTitleForm::fill(self::bookFor($record)))
+                    ->form(fn (FileManager $record) => \App\Support\BookTitleForm::fields(self::bookFor($record)))
+                    ->action(function (FileManager $record, array $data) {
+                        $message = \App\Support\BookTitleForm::save(self::bookFor($record), $data);
+                        \Filament\Notifications\Notification::make()->title($message)->success()->send();
+                    }),
+
                 // إجراء عرض ملفات المجلد
                 Action::make('view_folder')
                     ->label(__('View Files'))
@@ -249,6 +275,16 @@ class FileManagerResource extends Resource
                 ]),
             ]);
     }
+
+    /** الكتاب الذي يخصه مجلد الملفات (مخزّن مؤقتًا لكل طلب: الجدول يسأل عنه لكل عمود) */
+    public static function bookFor(FileManager $record): ?\App\Models\Book
+    {
+        static $cache = [];
+        $id = $record->book_folder ?: self::extractBookId($record->path);
+
+        return $cache[$id] ??= ($id ? \App\Models\Book::with(['bookInfos', 'categories'])->where('book_identify', $id)->first() : null);
+    }
+
 
     public static function getRelations(): array
     {

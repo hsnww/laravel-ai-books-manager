@@ -53,6 +53,22 @@ return [
     // مزوّد الذكاء الاصطناعي لمعالجة النصوص: claude أو gemini
     'ai' => [
         'provider' => env('AI_PROVIDER', 'gemini'),
+
+        // أسعار تقدير تكلفة المعالجة الدفعية وحسابها: [المدخل، المخرج] بالدولار لكل مليون توكن.
+        // المفتاح اسم النموذج المضبوط، ثم المزوّد احتياطًا. حدّثها عند تغيّر الأسعار.
+        'prices' => [
+            'gemini-3.8-flash' => [0.75, 3.75],
+            'claude-opus-5-5' => [4.0, 20.0],
+            'claude-sonnet-5-5' => [2.0, 10.0],
+            'claude-haiku-5-5' => [0.10, 0.50],
+            'gemini' => [0.75, 3.75],
+            'claude' => [4.0, 20.0],
+        ],
+    ],
+
+    // حساب المكتبة على منصة X: يُذكر في آخر تغريدة من السلاسل التي يكتبها المعالج (مثل @MyLibrary)
+    'x' => [
+        'handle' => env('X_HANDLE', ''),
     ],
 
     'anthropic' => [
@@ -65,6 +81,9 @@ return [
         'ocr_model' => env('ANTHROPIC_OCR_MODEL', env('ANTHROPIC_MODEL', 'claude-opus-5-5')),
         'ocr_effort' => env('ANTHROPIC_OCR_EFFORT', 'low'),
         'ocr_pages_per_request' => (int) env('OCR_PAGES_PER_REQUEST', 5),
+        // تصميم أغلفة الكتب: مهمة قصيرة (ألوان ونمط وترجمة العنوان)، فـ Sonnet بجهد منخفض يكفي (~0.7 سنت للغلاف)
+        'cover_model' => env('ANTHROPIC_COVER_MODEL', 'claude-sonnet-5-5'),
+        'cover_effort' => env('ANTHROPIC_COVER_EFFORT', 'low'),
     ],
 
     // مُفسّر Python المستخدم لاستخراج نص PDF (scripts/simple_extract.py)

@@ -18,23 +18,162 @@ class Book extends Model
     
     protected $fillable = [
         'book_identify',
+        'slug',
         'user_id',
         'book_language',
         'file_path',
         'file_size',
         'pages_count',
-        'extraction_time'
+        'extraction_time',
+        'rights_status',
+        'rights_death_year',
+        'publisher',
+        'publication_year',
+        'purchase_url',
+        'rights_note',
+        'hidden_chapters',
+        'rights_confirmed_by',
+        'rights_confirmed_at',
+        'is_published',
     ];
 
+    protected static function booted(): void
+    {
+        // إخفاء الكتاب أو إظهاره يسري على خريطة الموقع فورًا (مخزنة 30 دقيقة)
+        static::saved(function (Book $book) {
+            if ($book->wasChanged('is_published') || $book->wasChanged('slug')) {
+                \Illuminate\Support\Facades\Cache::forget('sitemap.xml');
+            }
+        });
+    }
+
+    /** الكتب الظاهرة للزوار */
+    public function scopePublished($query)
+    {
+        return $query->where('is_published', true);
+    }
+
+    /** يراه الزائر الحالي؟ (المخفي يراه من يدير الكتب فقط) */
+    public function visibleToViewer(): bool
+    {
+        return $this->is_published || (bool) auth()->user()?->canManageBooks();
+    }
+
     protected $casts = [
+        'is_published' => 'boolean',
         'extraction_time' => 'float',
         'file_size' => 'integer',
-        'pages_count' => 'integer'
+        'pages_count' => 'integer',
+        'rights_death_year' => 'integer',
+        'publication_year' => 'integer',
+        'hidden_chapters' => 'array',
+        'rights_confirmed_at' => 'datetime',
     ];
+
+    // ---------------------------------------------------------------------
+    // حقوق النشر
+    // ---------------------------------------------------------------------
+
+    /** protected (الافتراضي) | public_domain | licensed */
+    public const RIGHTS = ['protected', 'public_domain', 'licensed'];
+
+    /** هل يُنشر النص الكامل (والترجمات) للعامة؟ الملخصات والنقاط والمقالات منشورة في كل الحالات */
+    public function fullTextPublic(): bool
+    {
+        return in_array($this->rights_status, ['public_domain', 'licensed'], true);
+    }
+
+    /**
+     * من يرى النص الكامل (الأصلي، والترجمة الكاملة، والمحسّن): الجميع إن كان منشورًا للعامة،
+     * وإلا رافع الكتاب والمدير العام فقط (لا كل من يملك صلاحية إدارة الكتب).
+     */
+    public function textVisibleTo(?User $user): bool
+    {
+        if ($this->fullTextPublic()) {
+            return true;
+        }
+        if (! $user) {
+            return false;
+        }
+
+        return $user->hasRole('super_admin') || (int) $this->user_id === (int) $user->id;
+    }
+
+    /** سنوات الحماية بعد وفاة آخر صاحب حق: 50 للكتب العربية، 70 لغيرها */
+    public function protectionYears(): int
+    {
+        return in_array(strtolower((string) $this->book_language), ['ar', 'arabic'], true) ? 50 : 70;
+    }
+
+    /** آخر سنة تحت الحماية (تنتهي بنهايتها)، أو null إن لم تُعرف سنة الوفاة */
+    public static function protectedUntilYear(?int $deathYear, ?string $language): ?int
+    {
+        if (! $deathYear) {
+            return null;
+        }
+
+        return $deathYear + (in_array(strtolower((string) $language), ['ar', 'arabic'], true) ? 50 : 70);
+    }
+
+    public function protectedUntil(): ?int
+    {
+        return self::protectedUntilYear($this->rights_death_year, $this->book_language);
+    }
+
+    /** فصل لا يُنشر نصه حتى في كتاب ملك عام (مقدمة محقق حديث مثلًا) */
+    public function isChapterHidden(int $number): bool
+    {
+        return in_array($number, array_map('intval', (array) $this->hidden_chapters), true);
+    }
+
+    /** معرّف الكتاب في روابط موقعه: الـ slug المقروء إن وُجد، وإلا المعرّف الداخلي */
+    public function siteKey(): string
+    {
+        return $this->slug ?: $this->book_identify;
+    }
+
+    public function seoMetas(): HasMany
+    {
+        return $this->hasMany(SeoMeta::class);
+    }
+
+    public function covers(): HasMany
+    {
+        return $this->hasMany(BookCover::class);
+    }
+
+    /**
+     * الغلاف المناسب للعرض: بلغة المحتوى المطلوبة، ثم بلغة الكتاب الأصلية، ثم أي غلاف.
+     * يستعمل العلاقة المحمّلة مسبقًا إن وُجدت (صفحة المكتبة تحمّلها دفعة واحدة).
+     */
+    public function coverFor(?string $language, ?string $ownLanguage = null): ?BookCover
+    {
+        $covers = $this->relationLoaded('covers') ? $this->covers : $this->covers()->get();
+
+        return $covers->firstWhere('language', $language)
+            ?? $covers->firstWhere('language', $ownLanguage)
+            ?? $covers->sortBy('id')->first();
+    }
 
     /**
      * علاقة مع المستخدم
      */
+    public function categories(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Category::class, 'book_category')->orderBy('sort');
+    }
+
+    /** المستخدمون الذين ثبّتوا الكتاب (وصول سريع) */
+    public function pinnedBy(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'book_pins')->withPivot('created_at');
+    }
+
+    public function isPinnedBy(?User $user): bool
+    {
+        return $user && \Illuminate\Support\Facades\DB::table('book_pins')->where('user_id', $user->id)->where('book_id', $this->id)->exists();
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
@@ -154,6 +293,23 @@ class Book extends Model
     /** هل للكتاب ملف PDF أصلي؟ (شرط لظهور "معالجة PDF") */
     public static function hasSourcePdf(string $bookIdentify): bool
     {
-        return Storage::disk('public')->exists(self::sourcePdfPath($bookIdentify));
+        return Storage::disk('books')->exists(self::sourcePdfPath($bookIdentify));
+    }
+
+    /** الملف النصي الأصلي (txt أو docx) لكتاب مستورد كنص، أو null */
+    public static function sourceTextPath(string $bookIdentify): ?string
+    {
+        foreach (['docx', 'txt'] as $ext) {
+            if (Storage::disk('books')->exists("uploads/{$bookIdentify}.{$ext}")) {
+                return "uploads/{$bookIdentify}.{$ext}";
+            }
+        }
+
+        return null;
+    }
+
+    public static function hasSourceText(string $bookIdentify): bool
+    {
+        return self::sourceTextPath($bookIdentify) !== null;
     }
 }

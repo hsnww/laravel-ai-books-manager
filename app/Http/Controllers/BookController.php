@@ -53,6 +53,10 @@ class BookController extends Controller
     {
         try {
             $book = Book::where('book_identify', $bookIdentify)->firstOrFail();
+            // كتاب مخفي: غير موجود للزوار (يراه مدير الكتب)
+            if (! $book->visibleToViewer()) {
+                return response()->json(['error' => 'Not found'], 404);
+            }
             
             // Normalize language values to match what's stored in database
             $language = LanguageHelper::normalizeLanguageName($language);
@@ -245,6 +249,10 @@ class BookController extends Controller
             \Log::info("BookController: Requesting book info for book '{$bookIdentify}' with language '{$language}'");
             
             $book = Book::where('book_identify', $bookIdentify)->firstOrFail();
+            // كتاب مخفي: غير موجود للزوار (يراه مدير الكتب)
+            if (! $book->visibleToViewer()) {
+                return response()->json(['error' => 'Not found'], 404);
+            }
             
             // Normalize language values to match what's stored in database with fallback
             $originalLanguage = $language;

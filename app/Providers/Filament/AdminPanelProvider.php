@@ -74,7 +74,7 @@ class AdminPanelProvider extends PanelProvider
             ->maxContentWidth('full')
             ->defaultAvatarProvider(\Filament\AvatarProviders\UiAvatarsProvider::class)
             // ->viteTheme('resources/css/filament/admin/theme.css')
-            ->brandName(__('AI Books Manager System'))
+            ->brandName(fn () => \App\Support\Site::name())
             ->favicon(asset('images/favicon.png'))
             ->navigationGroups([
                 __('File Management'),
@@ -82,6 +82,7 @@ class AdminPanelProvider extends PanelProvider
                 __('Processed Texts Management'),
                 __('Data Management'),
                 __('System Management'),
+                __('Users and permissions'),
             ]);
     }
 }

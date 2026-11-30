@@ -14,7 +14,19 @@
         'split' => \App\Models\Book::hasSourcePdf($bookId)
             ? ['route' => route('book-split.show', $bookId), 'icon' => 'fa-file-pdf', 'label' => __('Process PDF')]
             : null,
+        // كتاب مستورد من ملف نصي (txt / docx)
+        'import' => \App\Models\Book::hasSourceText($bookId)
+            ? ['route' => route('book-import.show', $bookId), 'icon' => 'fa-file-alt', 'label' => __('Split text')]
+            : null,
         'process' => ['route' => route('ai-processor.show', $bookId), 'icon' => 'fa-cogs', 'label' => __('Process')],
+        'batch' => ['route' => route('book-batch.show', $bookId), 'icon' => 'fa-stream', 'label' => __('Batch processing')],
+        'outputs' => ['route' => route('book-outputs.show', $bookId), 'icon' => 'fa-layer-group', 'label' => __('Outputs')],
+        'cover' => ['route' => route('book-covers.show', $bookId), 'icon' => 'fa-image', 'label' => __('Cover')],
+        'social' => ['route' => route('book-social.show', $bookId), 'icon' => 'fa-hashtag', 'label' => __('X threads')],
+        // العنوان والمؤلف والملخص بكل لغة، والحقوق (صفحة الكتاب في لوحة الإدارة)
+        'details' => ($bookModel = \App\Models\Book::where('book_identify', $bookId)->first())
+            ? ['route' => \App\Filament\Resources\BookResource::getUrl('edit', ['record' => $bookModel]), 'icon' => 'fa-pen', 'label' => __('Book details')]
+            : null,
     ]);
 @endphp
 

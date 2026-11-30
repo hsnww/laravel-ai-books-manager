@@ -1,14 +1,8 @@
 @extends('books.site.layout')
 
-@section('title', $article->title)
-@section('description', $site->excerpt($article->article_content, 160))
-
 @section('content')
 <article class="max-w-3xl mx-auto px-4 py-10">
-    <a href="{{ route('books.site.home', [$book->book_identify, $lang]) }}#articles"
-       class="text-sm text-stone-500 hover:text-stone-800">
-        <i class="fas fa-arrow-{{ app()->getLocale() === 'ar' ? 'right' : 'left' }} me-1.5"></i>{{ __('Back to book home') }}
-    </a>
+    @include('books.site.partials.breadcrumbs', ['trail' => [[__('Articles'), $site->url($book, $language, 'articles')], [$article->title, null]]])
 
     <header class="mt-6" dir="{{ $contentDir }}">
         <p class="text-sm text-blue-700 font-medium"><i class="fas fa-newspaper me-1.5"></i>{{ __('Article') }}</p>
@@ -21,5 +15,7 @@
     <div class="reader reader-body mt-8" dir="{{ $contentDir }}">
         {!! $articleHtml !!}
     </div>
+
+    @include('books.site.partials.rights')
 </article>
 @endsection

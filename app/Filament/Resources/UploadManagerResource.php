@@ -56,7 +56,11 @@ class UploadManagerResource extends Resource
 
     protected static function getUploadAcceptedFileTypes(): array
     {
-        return ['application/pdf'];
+        return [
+            'application/pdf',
+            'text/plain',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ];
     }
 
     // تجاوز إعدادات Filament الافتراضية
@@ -66,7 +70,7 @@ class UploadManagerResource extends Resource
             'file_path' => [
                 'required',
                 'file',
-                'mimes:pdf',
+                'mimes:pdf,txt,docx',
                 'max:' . static::getUploadMaxFileSize(),
             ],
         ];
@@ -77,14 +81,14 @@ class UploadManagerResource extends Resource
         return $form
             ->schema([
                 Forms\Components\FileUpload::make('file_path')
-                    ->label(__('Choose PDF File'))
+                    ->label(__('Choose a book file'))
                     ->acceptedFileTypes(static::getUploadAcceptedFileTypes())
                     ->required()
-                    ->helperText(__('You can upload PDF files with a maximum size of 50 megabytes'))
+                    ->helperText(__('PDF (scanned or digital) or a text book: TXT or Word (.docx). Maximum :size MB.', ['size' => config('uploads.pdf_max_mb')]))
                     ->storeFileNamesIn('original_name')
-                    ->disk('public')
+                    ->disk('books')
                     ->directory('temp')
-                    ->visibility('public')
+                    ->visibility('private')
                     ->preserveFilenames(false)
                     ->maxFiles(1)
                     ->minSize(1)
@@ -98,10 +102,47 @@ class UploadManagerResource extends Resource
             ->modifyQueryUsing(fn ($query) => $query->where('folder', 'uploads'))
             ->defaultSort('created_at', 'desc')
             ->columns([
+                // عنوان الكتاب (بلغته الأصلية) والعنوان الفرعي، بدل اسم الملف وحده (book8135_2025…)
+                Tables\Columns\TextColumn::make('book_title')
+                    ->label(__('Book title'))
+                    ->getStateUsing(fn (FileManager $record) => \App\Support\AdminBookInfo::display(self::bookFor($record))?->title
+                        ?? (self::bookFor($record) ? __('Not specified') : __('No book record yet')))
+                    ->description(fn (FileManager $record) => \App\Support\AdminBookInfo::display(self::bookFor($record))?->subtitle)
+                    // المرور على العنوان يعرض العنوان الأصلي حين يكون المعروض ترجمة
+                    ->tooltip(fn ($record) => \App\Support\AdminBookInfo::originalTooltip(self::bookFor($record)))
+                    ->searchable(query: function ($query, string $search) {
+                        $ids = Book::whereHas('bookInfos', fn ($q) => $q->where('title', 'like', "%{$search}%")
+                            ->orWhere('subtitle', 'like', "%{$search}%")->orWhere('author', 'like', "%{$search}%"))
+                            ->pluck('book_identify')->all();
+
+                        return $query->where(fn ($w) => $w->where('name', 'like', "%{$search}%")
+                            ->orWhereIn(\DB::raw("SUBSTRING_INDEX(SUBSTRING_INDEX(path, '/', -1), '.', 1)"), $ids ?: ['']));
+                    })
+                    ->color(fn (FileManager $record) => \App\Support\AdminBookInfo::display(self::bookFor($record)) ? 'primary' : 'gray')
+                    ->weight('bold')
+                    ->wrap()
+                    // عمود العنوان والوصف تحته: عرض أدنى حتى لا يُضغط بين الأعمدة الأخرى
+                    ->extraHeaderAttributes(['style' => 'min-width: 22rem'])
+                    ->extraCellAttributes(['style' => 'min-width: 22rem']),
+                Tables\Columns\TextColumn::make('book_language')
+                    ->label(__('Book language'))
+                    ->getStateUsing(function (FileManager $record) {
+                        $book = self::bookFor($record);
+                        $site = app(\App\Services\BookSiteService::class);
+                        $lang = $book ? $site->normalizeLanguage($book->book_language) : null;
+
+                        return $lang ? $site->nativeName($lang) : '—';
+                    })
+                    ->badge()
+                    ->color('gray'),
                 Tables\Columns\TextColumn::make('name')
                     ->label(__('File Name'))
+                    ->fontFamily('mono')
+                    ->size('xs')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    // مخفي افتراضيًا، ويُظهر من زر الأعمدة أعلى الجدول
+                    ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('size')
                     ->label(__('File Size'))
                     ->formatStateUsing(fn ($state) => number_format($state) . ' bytes')
@@ -112,75 +153,64 @@ class UploadManagerResource extends Resource
                     ->color(fn (string $state): string => match ($state) {
                         'pdf' => 'danger',
                         'txt' => 'success',
+                        'docx' => 'info',
                         default => 'gray',
                     }),
                 Tables\Columns\TextColumn::make('folder')
                     ->label(__('File Folder'))
-                    ->badge(),
+                    ->badge()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('modified_at')
                     ->label(__('Last Modified'))
                     ->dateTime()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('type')
                     ->label(__('File Type Filter'))
                     ->options([
                         'pdf' => 'PDF',
+                        'txt' => 'TXT',
+                        'docx' => 'Word',
                     ]),
             ])
             ->actions([
-                Tables\Actions\ViewAction::make(),
-                Tables\Actions\EditAction::make(),
+                // عرض بيانات الملف المرفوع (كان يعرض نموذج الرفع نفسه). لا "تعديل": تغيير ملف كتاب
+                // مرفوع غير مدعوم، وبيانات الكتاب تُعدّل من "تعديل العنوان".
+                Tables\Actions\ViewAction::make()
+                    ->modalHeading(fn (FileManager $record) => \App\Support\AdminBookInfo::display(self::bookFor($record))?->title ?? $record->name)
+                    ->form([]) // لا نموذج الرفع
+                    ->infolist(fn (FileManager $record) => self::fileDetails($record))
+                    ->extraModalFooterActions(fn (Tables\Actions\ViewAction $action, FileManager $record) => [
+                        $action->makeModalAction('open_file')
+                            ->label(__('Open the file'))
+                            ->icon('heroicon-o-arrow-top-right-on-square')
+                            ->url(route('book-files.show', ltrim((string) $record->path, '/')))
+                            ->openUrlInNewTab(),
+                    ]),
+
+                // تعديل العنوان والعنوان الفرعي والمؤلف ولغة الكتاب (للكتب التي لها سجل)
+                Action::make('edit_title')
+                    ->label(__('Edit title'))
+                    ->icon('heroicon-o-pencil-square')
+                    ->color('gray')
+                    ->visible(fn (FileManager $record) => (bool) self::bookFor($record))
+                    ->modalHeading(fn (FileManager $record) => __('Book title') . ' · ' . self::bookIdentify($record))
+                    ->modalWidth('2xl')
+                    ->fillForm(fn (FileManager $record) => \App\Support\BookTitleForm::fill(self::bookFor($record)))
+                    ->form(fn (FileManager $record) => \App\Support\BookTitleForm::fields(self::bookFor($record)))
+                    ->action(function (FileManager $record, array $data) {
+                        $message = \App\Support\BookTitleForm::save(self::bookFor($record), $data);
+                        \Filament\Notifications\Notification::make()->title($message)->success()->send();
+                    }),
                 
                 // معالجة PDF: ينشئ سجل الكتاب (أول مرة) ثم ينتقل إلى صفحة التقسيم واختيار محرك القراءة
                 // (بدل "استخراج النصوص" القديم الذي كان يقرأ الكتاب كله دفعة واحدة بالقارئ المجاني)
-                Action::make('process_pdf')
-                    ->label(__('Process PDF'))
-                    ->icon('heroicon-o-scissors')
-                    ->color('success')
-                    ->visible(fn (FileManager $record) => $record->type === 'pdf')
-                    // نافذة بيانات الكتاب تظهر فقط إن لم يكن للكتاب سجل بعد
-                    ->modalHidden(fn (FileManager $record) => Book::where('book_identify', self::bookIdentify($record))->exists())
-                    ->modalHeading(__('Book details'))
-                    ->modalDescription(__('These details appear on the book page. You can change them later.'))
-                    ->modalSubmitActionLabel(__('Continue to PDF processing'))
-                    ->fillForm(fn (FileManager $record) => [
-                        'title' => self::titleFromFileName($record->name),
-                        'language' => 'ar',
-                    ])
-                    ->form([
-                        Forms\Components\TextInput::make('title')
-                            ->label(__('Book title'))
-                            ->required()
-                            ->maxLength(500),
-                        Forms\Components\TextInput::make('author')
-                            ->label(__('Author'))
-                            ->maxLength(500),
-                        Forms\Components\Select::make('language')
-                            ->label(__('Book language'))
-                            ->options(['ar' => 'العربية', 'en' => 'English'])
-                            ->required(),
-                    ])
-                    ->action(function (FileManager $record, array $data, $livewire) {
-                        $identify = self::bookIdentify($record);
+                self::bookAction('process_pdf', __('Process PDF'), 'heroicon-o-scissors', ['pdf'], __('Continue to PDF processing'), 'book-split.show'),
 
-                        $book = Book::firstOrCreate(
-                            ['book_identify' => $identify],
-                            ['user_id' => auth()->id(), 'book_language' => $data['language'] ?? 'ar']
-                        );
-
-                        if (! empty($data['title']) && ! $book->bookInfos()->exists()) {
-                            BookInfo::create([
-                                'book_id' => $book->id,
-                                'title' => trim($data['title']),
-                                'author' => trim($data['author'] ?? ''),
-                                'language' => ($data['language'] ?? 'ar') === 'en' ? 'English' : 'Arabic',
-                            ]);
-                        }
-
-                        $livewire->redirect(route('book-split.show', $identify));
-                    }),
+                // كتاب نصي (txt / docx): لا قراءة آلية، بل تقسيم النص إلى فصول مباشرة
+                self::bookAction('import_text', __('Import text'), 'heroicon-o-document-text', ['txt', 'docx'], __('Continue to text splitting'), 'book-import.show'),
                 
                 // إجراء عرض PDF
                 Action::make('view_pdf')
@@ -205,7 +235,7 @@ class UploadManagerResource extends Resource
                     ->action(function (FileManager $record) {
                         try {
                             // حذف الملف الفعلي
-                            $filePath = storage_path('app/public/' . $record->path);
+                            $filePath = storage_path('app/private/books/' . $record->path);
                             
                             if (file_exists($filePath)) {
                                 unlink($filePath);
@@ -246,7 +276,7 @@ class UploadManagerResource extends Resource
                             foreach ($records as $record) {
                                 try {
                                     // حذف الملف الفعلي
-                                    $filePath = storage_path('app/public/' . $record->path);
+                                    $filePath = storage_path('app/private/books/' . $record->path);
                                     
                                     if (file_exists($filePath)) {
                                         unlink($filePath);
@@ -291,6 +321,136 @@ class UploadManagerResource extends Resource
         ];
     }
 
+    /**
+     * إجراء ينشئ سجل الكتاب (أول مرة، بنافذة العنوان والمؤلف واللغة) ثم ينتقل إلى صفحة التقسيم المناسبة.
+     *
+     * @param  array<int, string>  $types  أنواع الملفات التي يظهر لها
+     */
+    private static function bookAction(string $name, string $label, string $icon, array $types, string $submitLabel, string $route): Action
+    {
+        return Action::make($name)
+            ->label($label)
+            ->icon($icon)
+            ->color('success')
+            ->visible(fn (FileManager $record) => in_array($record->type, $types, true))
+            // نافذة بيانات الكتاب تظهر فقط إن لم يكن للكتاب سجل بعد
+            ->modalHidden(fn (FileManager $record) => Book::where('book_identify', self::bookIdentify($record))->exists())
+            ->modalHeading(__('Book details'))
+            ->modalDescription(__('These details appear on the book page. You can change them later.'))
+            ->modalSubmitActionLabel($submitLabel)
+            ->fillForm(fn (FileManager $record) => [
+                'title' => self::titleFromFileName($record->name),
+                'language' => 'ar',
+            ])
+            ->form([
+                Forms\Components\TextInput::make('title')
+                    ->label(__('Book title'))
+                    ->required()
+                    ->maxLength(500),
+                Forms\Components\Textarea::make('subtitle')
+                    ->label(__('Subtitle'))
+                    ->helperText(__('Optional. If the title has a colon, the part after it is moved here automatically.'))
+                    ->rows(2)
+                    ->maxLength(500),
+                Forms\Components\TextInput::make('author')
+                    ->label(__('Author'))
+                    ->maxLength(500),
+                Forms\Components\Select::make('language')
+                    ->label(__('Book language'))
+                    // كل لغات المنصة (رمز ← الاسم بلغته): ar، en، ru، fr...
+                    ->options(fn () => collect(app(\App\Services\BookSiteService::class)->knownLanguages())
+                        ->mapWithKeys(fn ($native, $name) => [app(\App\Services\BookSiteService::class)->code($name) => $native])
+                        ->all())
+                    ->searchable()
+                    ->required()
+                    ->live(),
+                Forms\Components\Fieldset::make(__('Publishing rights'))
+                    ->columns(1)
+                    ->schema(\App\Support\RightsForm::fields('language', withDeclaration: true)),
+            ])
+            ->action(function (FileManager $record, array $data, $livewire) use ($route) {
+                $identify = self::bookIdentify($record);
+
+                $book = Book::firstOrCreate(
+                    ['book_identify' => $identify],
+                    [
+                        'user_id' => auth()->id(),
+                        'book_language' => $data['language'] ?? 'ar',
+                        // حالة الحقوق وإقرار الرافع بها (الافتراضي: محمي)
+                        'rights_status' => $data['rights_status'] ?? 'protected',
+                        'rights_death_year' => $data['rights_death_year'] ?? null,
+                        'publisher' => $data['publisher'] ?? null,
+                        'publication_year' => $data['publication_year'] ?? null,
+                        'purchase_url' => $data['purchase_url'] ?? null,
+                        'rights_note' => $data['rights_note'] ?? null,
+                        'rights_confirmed_by' => auth()->id(),
+                        'rights_confirmed_at' => now(),
+                    ]
+                );
+
+                if (! empty($data['title']) && ! $book->bookInfos()->exists()) {
+                    // "العنوان: الوصف" ← عنوان + عنوان فرعي (إن لم يُكتب عنوان فرعي صراحة)
+                    [$title, $subtitle] = BookInfo::splitTitle($data['title']);
+                    if (trim((string) ($data['subtitle'] ?? '')) !== '') {
+                        [$title, $subtitle] = [trim($data['title']), trim($data['subtitle'])];
+                    }
+
+                    BookInfo::create([
+                        'book_id' => $book->id,
+                        'title' => $title,
+                        'subtitle' => $subtitle ?: null,
+                        'author' => trim($data['author'] ?? ''),
+                        'language' => app(\App\Services\BookSiteService::class)->normalizeLanguage($data['language'] ?? 'ar') ?? 'Arabic',
+                    ]);
+                }
+
+                $livewire->redirect(route($route, $identify));
+            });
+    }
+
+    /** بيانات الملف المرفوع وكتابه (نافذة "عرض") */
+    public static function fileDetails(FileManager $record): array
+    {
+        $book = self::bookFor($record);
+        $info = \App\Support\AdminBookInfo::display($book);
+        $site = app(\App\Services\BookSiteService::class);
+        $language = $book ? $site->normalizeLanguage($book->book_language) : null;
+        $bytes = (int) $record->size;
+        $size = $bytes >= 1048576 ? round($bytes / 1048576, 1) . ' MB' : round($bytes / 1024) . ' KB';
+        $entry = fn (string $key, string $label, $value) => \Filament\Infolists\Components\TextEntry::make($key)
+            ->label($label)->state($value)->placeholder('—');
+
+        return [
+            \Filament\Infolists\Components\Section::make(__('Book'))->columns(2)->schema([
+                $entry('d_title', __('Book title'), $info?->title ?? __('No book record yet'))->columnSpanFull(),
+                $entry('d_subtitle', __('Subtitle'), $info?->subtitle)->columnSpanFull(),
+                $entry('d_author', __('Author'), $info?->author),
+                $entry('d_language', __('Book language'), $language ? $site->nativeName($language) : null),
+                $entry('d_categories', __('Categories'), $book?->categories()->get()->map->name()->implode('، ')),
+                $entry('d_visible', __('Visible to visitors'), $book ? ($book->is_published ? __('Yes') : __('No')) : null),
+            ]),
+            \Filament\Infolists\Components\Section::make(__('File'))->columns(2)->schema([
+                $entry('d_name', __('File Name'), $record->name)->columnSpanFull(),
+                $entry('d_type', __('File Type'), strtoupper((string) $record->type)),
+                $entry('d_size', __('File Size'), $size),
+                $entry('d_uploaded', __('Uploaded on'), optional($record->created_at)->format('Y-m-d H:i')),
+                $entry('d_id', __('Book ID'), self::bookIdentify($record)),
+            ]),
+        ];
+    }
+
+    /** سجل الكتاب لهذا الملف المرفوع (مخزن مؤقتًا: الجدول يسأل عنه لكل عمود) */
+    public static function bookFor(FileManager $record): ?Book
+    {
+        static $cache = [];
+        $id = self::bookIdentify($record);
+
+        return array_key_exists($id, $cache)
+            ? $cache[$id]
+            : $cache[$id] = Book::with('bookInfos')->where('book_identify', $id)->first();
+    }
+
+
     /** معرّف الكتاب = اسم ملف PDF المرفوع: uploads/book3117_2026….pdf ← book3117_2026… */
     public static function bookIdentify(FileManager $record): string
     {
@@ -300,7 +460,7 @@ class UploadManagerResource extends Resource
     /** عنوان مبدئي من اسم الملف الأصلي: "2017-klelah_dimnah.pdf" ← "2017 klelah dimnah" */
     public static function titleFromFileName(?string $name): string
     {
-        $title = preg_replace('/\.pdf$/i', '', (string) $name);
+        $title = preg_replace('/\.(pdf|txt|docx)$/i', '', (string) $name);
         $title = preg_replace('/\s*\(.*?\)\s*/u', ' ', $title);      // "(arab-books.com)" و "(1)"
         $title = preg_replace('/[_\-]+/u', ' ', $title);
         $title = preg_replace('/\bPDF\b/i', '', $title);

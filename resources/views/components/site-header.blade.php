@@ -1,76 +1,83 @@
 {{--
-    رأس الموقع الموحّد: الشعار، روابط التنقل، مبدّل اللغة، وقائمة المستخدم.
+    رأس الموقع الموحّد (الرئيسية، المكتبة، لوحة التحكم، الصفحات القانونية):
+    الشعار، ثم أيقونات: المكتبة، اللغة (قائمة)، المستخدم (قائمة).
+    - زائر: أيقونة مستخدم ← تسجيل جديد / تسجيل الدخول.
+    - مسجّل: الحرف الأول + الاسم ← الملف الشخصي / لوحة التحكم / تسجيل الخروج.
     $active: home | library | dashboard
 --}}
 @props(['active' => null])
 @php
-    $links = [
-        'home' => [route('home'), 'fa-home', __('Home')],
-        'library' => [route('books.index'), 'fa-book-open', __('Library')],
-    ];
-    if (auth()->check()) {
-        $links['dashboard'] = [route('dashboard'), 'fa-th-large', __('Dashboard')];
-    }
+    $locale = app()->getLocale();
+    $languages = ['ar' => 'العربية', 'en' => 'English'];
+    $iconBtn = 'w-10 h-10 grid place-items-center rounded-full text-stone-600 hover:bg-stone-100 hover:text-stone-900 transition';
+    $menu = 'absolute end-0 mt-2 w-56 bg-white rounded-xl shadow-lg ring-1 ring-stone-200 py-2 text-sm z-40';
+    $item = 'flex items-center gap-2 px-4 py-2 text-stone-700 hover:bg-stone-50';
 @endphp
-<header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200" x-data="{ menu: false, user: false }">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center gap-4">
+<header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200" x-data="{ open: null }"
+        @keydown.escape.window="open = null">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center gap-3">
         <a href="{{ route('home') }}" class="flex items-center gap-2 text-lg font-bold text-stone-900 shrink-0">
-            <i class="fas fa-brain text-blue-600 text-xl"></i>
-            <span class="hidden sm:inline">{{ __('AI Books Manager') }}</span>
+            <i class="fas fa-lightbulb text-amber-500 text-xl"></i>
+            <span class="hidden sm:inline">{{ \App\Support\Site::name() }}</span>
         </a>
 
-        <nav class="hidden md:flex items-center gap-1 text-sm" aria-label="{{ __('Site navigation') }}">
-            @foreach ($links as $key => [$url, $icon, $label])
-                <a href="{{ $url }}" @if ($active === $key) aria-current="page" @endif
-                   class="inline-flex items-center gap-2 px-3 py-2 rounded-lg {{ $active === $key ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900' }}">
-                    <i class="fas {{ $icon }}"></i>{{ $label }}
-                </a>
-            @endforeach
-        </nav>
+        <div class="ms-auto flex items-center gap-1">
+            {{-- المكتبة --}}
+            <a href="{{ route('books.index') }}" title="{{ __('Library') }}" aria-label="{{ __('Library') }}"
+               @if ($active === 'library') aria-current="page" @endif
+               class="{{ $iconBtn }} {{ $active === 'library' ? 'bg-blue-50 text-blue-700' : '' }}">
+                <i class="fas fa-book text-lg"></i>
+            </a>
 
-        <div class="ms-auto flex items-center gap-2">
-            <x-language-switcher class="hidden sm:inline-flex" />
+            {{-- اللغة --}}
+            <div class="relative" @click.outside="open === 'lang' && (open = null)">
+                <button type="button" @click="open = open === 'lang' ? null : 'lang'" :aria-expanded="open === 'lang'"
+                        title="{{ __('Interface language') }}" aria-label="{{ __('Interface language') }}" class="{{ $iconBtn }}">
+                    <i class="fas fa-globe text-lg"></i>
+                </button>
+                <div x-show="open === 'lang'" x-cloak x-transition.origin.top class="{{ $menu }} w-40" id="language-switcher">
+                    @foreach ($languages as $code => $name)
+                        <a href="{{ request()->fullUrlWithQuery(['lang' => $code]) }}" lang="{{ $code }}" hreflang="{{ $code }}"
+                           @if ($locale === $code) aria-current="true" @endif
+                           class="{{ $item }} {{ $locale === $code ? 'font-semibold text-blue-700' : '' }}">
+                            <i class="fas fa-check w-4 {{ $locale === $code ? '' : 'invisible' }}"></i>{{ $name }}
+                        </a>
+                    @endforeach
+                </div>
+            </div>
 
-            @auth
-                {{-- قائمة المستخدم (رابط "إدارة الموقع" للمدير موجود داخل لوحة التحكم) --}}
-                <div class="relative" @click.outside="user = false" @keydown.escape.window="user = false">
-                    <button type="button" @click="user = !user" :aria-expanded="user"
-                            class="inline-flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-stone-100">
+            {{-- المستخدم --}}
+            <div class="relative" @click.outside="open === 'user' && (open = null)">
+                @auth
+                    <button type="button" @click="open = open === 'user' ? null : 'user'" :aria-expanded="open === 'user'"
+                            class="inline-flex items-center gap-2 ps-1 pe-2 py-1 rounded-full hover:bg-stone-100">
                         <span class="w-8 h-8 grid place-items-center rounded-full bg-blue-600 text-white text-sm font-bold">
                             {{ mb_substr(auth()->user()->name, 0, 1) }}
                         </span>
                         <span class="hidden sm:inline text-sm text-stone-700 max-w-[10rem] truncate">{{ auth()->user()->name }}</span>
                         <i class="fas fa-chevron-down text-[10px] text-stone-400"></i>
                     </button>
-                    <div x-show="user" x-cloak x-transition.origin.top
-                         class="absolute end-0 mt-2 w-56 bg-white rounded-xl shadow-lg ring-1 ring-stone-200 py-2 text-sm">
-                        <a href="{{ route('dashboard') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-stone-50"><i class="fas fa-th-large w-4 text-stone-400"></i>{{ __('Dashboard') }}</a>
-                        <a href="{{ route('profile.edit') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-stone-50"><i class="fas fa-user w-4 text-stone-400"></i>{{ __('Profile') }}</a>
+                    <div x-show="open === 'user'" x-cloak x-transition.origin.top class="{{ $menu }}">
+                        <a href="{{ route('profile.edit') }}" class="{{ $item }}"><i class="fas fa-user w-4 text-stone-400"></i>{{ __('Profile') }}</a>
+                        <a href="{{ route('dashboard') }}" class="{{ $item }} {{ $active === 'dashboard' ? 'font-semibold text-blue-700' : '' }}"><i class="fas fa-th-large w-4 text-stone-400"></i>{{ __('Dashboard') }}</a>
                         <form method="POST" action="{{ route('logout') }}" class="border-t border-stone-100 mt-1 pt-1">
                             @csrf
                             <button type="submit" class="w-full flex items-center gap-2 px-4 py-2 text-red-600 hover:bg-red-50"><i class="fas fa-sign-out-alt w-4"></i>{{ __('Log Out') }}</button>
                         </form>
                     </div>
-                </div>
-            @else
-                <a href="{{ route('login') }}" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm hover:bg-blue-700">
-                    <i class="fas fa-sign-in-alt"></i>{{ __('Log in') }}
-                </a>
-            @endauth
-
-            {{-- قائمة الجوال --}}
-            <button type="button" @click="menu = !menu" class="md:hidden w-9 h-9 grid place-items-center rounded-lg hover:bg-stone-100" aria-label="{{ __('Menu') }}">
-                <i class="fas" :class="menu ? 'fa-times' : 'fa-bars'"></i>
-            </button>
+                @else
+                    <button type="button" @click="open = open === 'user' ? null : 'user'" :aria-expanded="open === 'user'"
+                            title="{{ __('Account') }}" aria-label="{{ __('Account') }}" class="{{ $iconBtn }}">
+                        <i class="fas fa-user-circle text-xl"></i>
+                    </button>
+                    <div x-show="open === 'user'" x-cloak x-transition.origin.top class="{{ $menu }}">
+                        @if (Route::has('register'))
+                            <a href="{{ route('register') }}" class="{{ $item }}"><i class="fas fa-user-plus w-4 text-stone-400"></i>{{ __('Register') }}</a>
+                        @endif
+                        <a href="{{ route('login') }}" class="{{ $item }}"><i class="fas fa-sign-in-alt w-4 text-stone-400"></i>{{ __('Log in') }}</a>
+                    </div>
+                @endauth
+            </div>
         </div>
     </div>
-
-    <nav x-show="menu" x-cloak class="md:hidden border-t border-stone-200 bg-white px-4 py-3 space-y-1 text-sm">
-        @foreach ($links as $key => [$url, $icon, $label])
-            <a href="{{ $url }}" class="flex items-center gap-2 px-3 py-2 rounded-lg {{ $active === $key ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-stone-700 hover:bg-stone-100' }}">
-                <i class="fas {{ $icon }} w-4"></i>{{ $label }}
-            </a>
-        @endforeach
-        <div class="pt-2"><x-language-switcher /></div>
-    </nav>
 </header>

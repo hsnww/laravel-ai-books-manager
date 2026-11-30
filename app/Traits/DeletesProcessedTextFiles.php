@@ -18,7 +18,7 @@ trait DeletesProcessedTextFiles
             
             if ($fileManager) {
                 // حذف الملف الفعلي
-                $filePath = storage_path('app/public/' . $fileManager->path);
+                $filePath = storage_path('app/private/books/' . $fileManager->path);
                 if (file_exists($filePath)) {
                     unlink($filePath);
                 }

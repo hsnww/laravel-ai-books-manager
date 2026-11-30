@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Book;
+use App\Models\SeoMeta;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+
+/**
+ * بيانات محركات البحث لصفحات موقع الكتاب.
+ * كل قيمة تُولَّد من المحتوى تلقائيًا، وما يُحفظ في seo_metas (من لوحة الإدارة) يتقدّم عليها.
+ */
+class SeoService
+{
+    /** حد Google العملي لعرض الوصف في النتائج */
+    private const DESCRIPTION_LENGTH = 160;
+
+    /** @var array<string, Collection<string, SeoMeta>> */
+    private array $overrides = [];
+
+    public function __construct(private BookSiteService $site)
+    {
+    }
+
+    /**
+     * @param  array{
+     *     title: string,
+     *     description?: ?string,
+     *     keywords?: array<int, ?string>,
+     *     type?: string,
+     *     canonical?: ?string,
+     *     alternates?: array<string, string>,
+     *     breadcrumbs?: array<int, array{0: string, 1: string}>,
+     *     schema?: array<string, mixed>,
+     *     noindex?: bool,
+     *     published?: mixed,
+     *     modified?: mixed,
+     * }  $page
+     */
+    public function page(Book $book, string $language, string $type, string $key, array $page): object
+    {
+        $override = $this->override($book, $language, $type, $key);
+
+        $title = $this->clean($override?->title) ?: $this->clean($page['title']);
+        $description = $this->clean($override?->description) ?: $this->clean($page['description'] ?? '');
+        $keywords = $this->clean($override?->keywords)
+            ?: collect($page['keywords'] ?? [])->map(fn ($k) => $this->clean($k))
+                // كلمة بلا حروف ("---" مثلًا) ليست كلمة مفتاحية
+                ->filter(fn ($k) => preg_match('/\p{L}/u', $k))->unique()->take(8)
+                ->implode($language === 'Arabic' ? '، ' : ', ');
+
+        $canonical = $page['canonical'] ?? url()->current();
+        // hreflang يفيد فقط إن وُجدت للصفحة نسختان أو أكثر
+        $alternates = count($page['alternates'] ?? []) > 1 ? $page['alternates'] : [];
+        $code = $this->site->code($language);
+
+        $cover = $book->coverFor($language, $this->site->normalizeLanguage($book->book_language));
+        $main = $page['schema'] ?? null;
+        if ($main && $cover && ! isset($main['image'])) {
+            $main['image'] = $cover->url();
+        }
+
+        $schema = array_filter([
+            $main,
+            $this->breadcrumbSchema($page['breadcrumbs'] ?? []),
+        ]);
+
+        return (object) [
+            'title' => $title,
+            'image' => $cover?->url(),
+            'description' => Str::limit($description, self::DESCRIPTION_LENGTH),
+            'keywords' => $keywords,
+            'canonical' => $canonical,
+            'robots' => ($override?->noindex || ($page['noindex'] ?? false)) ? 'noindex, follow' : 'index, follow',
+            'type' => $page['type'] ?? 'website',
+            'lang' => $code,
+            'locale' => $this->ogLocale($code),
+            // hreflang: نسخ الصفحة نفسها بلغات أخرى + x-default (لغة الكتاب الأصلية)
+            'alternates' => $alternates,
+            'xDefault' => $alternates[$this->site->code($this->site->normalizeLanguage($book->book_language) ?? $language)] ?? null,
+            'published' => $page['published'] ?? null,
+            'modified' => $page['modified'] ?? null,
+            'schema' => $schema,
+        ];
+    }
+
+    /** هل منع المحرر فهرسة هذه الصفحة؟ (لخريطة الموقع) */
+    public function isNoindex(Book $book, string $language, string $type, string $key = ''): bool
+    {
+        return (bool) $this->override($book, $language, $type, $key)?->noindex;
+    }
+
+    /** وصف من نص طويل: أول جمل كاملة حتى ~160 حرفًا */
+    public function describe(?string $text): string
+    {
+        return $this->site->excerpt($text, self::DESCRIPTION_LENGTH);
+    }
+
+    /** @param array<int, array{0: string, 1: string}> $items [الاسم، الرابط] */
+    private function breadcrumbSchema(array $items): ?array
+    {
+        if (count($items) < 2) {
+            return null;
+        }
+
+        return [
+            '@context' => 'https://schema.org',
+            '@type' => 'BreadcrumbList',
+            'itemListElement' => collect($items)->values()->map(fn ($item, $i) => [
+                '@type' => 'ListItem',
+                'position' => $i + 1,
+                'name' => $item[0],
+                'item' => $item[1],
+            ])->all(),
+        ];
+    }
+
+    private function override(Book $book, string $language, string $type, string $key): ?SeoMeta
+    {
+        $cacheKey = $book->id . '|' . $language;
+        $this->overrides[$cacheKey] ??= SeoMeta::where('book_id', $book->id)
+            ->where('language', $language)
+            ->get()
+            ->keyBy(fn (SeoMeta $m) => $m->page . '|' . $m->page_key);
+
+        return $this->overrides[$cacheKey]->get($type . '|' . $key);
+    }
+
+    private function clean(?string $text): string
+    {
+        return trim(preg_replace('/\s+/u', ' ', strip_tags((string) $text)));
+    }
+
+    private function ogLocale(string $code): string
+    {
+        return [
+            'ar' => 'ar_AR', 'en' => 'en_US', 'fr' => 'fr_FR', 'es' => 'es_ES', 'de' => 'de_DE',
+            'it' => 'it_IT', 'pt' => 'pt_PT', 'ru' => 'ru_RU', 'zh' => 'zh_CN', 'ja' => 'ja_JP',
+            'ko' => 'ko_KR', 'tr' => 'tr_TR', 'fa' => 'fa_IR', 'ur' => 'ur_PK', 'hi' => 'hi_IN', 'bn' => 'bn_BD',
+        ][$code] ?? $code;
+    }
+}

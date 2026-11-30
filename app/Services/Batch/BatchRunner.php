@@ -1,0 +1,159 @@
+<?php
+
+namespace App\Services\Batch;
+
+use App\Jobs\ProcessTaskJob;
+use App\Models\ProcessingRun;
+use App\Models\ProcessingTask;
+use App\Services\AiProcessorService;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * يدير التشغيلة: يرسل المهام الجاهزة إلى الطابور، وينفذ المهمة، ويحدّث العدّادات والتكلفة.
+ * المهمة جاهزة حين:
+ *   - مصدرها (للترجمة) منجز أو متخطى لوجوده،
+ *   - ولمهام "من الملخصات": انتهت كل ملخصات اللغة الأساسية في التشغيلة.
+ */
+class BatchRunner
+{
+    public function __construct(private InputBuilder $inputs)
+    {
+    }
+
+    public function start(ProcessingRun $run): void
+    {
+        $run->update(['status' => 'running']);
+        $this->advance($run);
+    }
+
+    /** بعد كل مهمة (وعند البدء): إرسال الجاهز، وإنهاء التشغيلة إن اكتملت */
+    public function advance(ProcessingRun $run): void
+    {
+        $toDispatch = DB::transaction(function () use ($run) {
+            $run = ProcessingRun::lockForUpdate()->find($run->id); // عاملان ينهيان مهمتين معًا
+            $tasks = $run->tasks()->get()->keyBy('id');
+
+            if ($run->status === 'cancelled') {
+                $run->tasks()->whereIn('status', ['pending', 'queued'])->update(['status' => 'cancelled']);
+                $this->refreshCounters($run);
+
+                return [];
+            }
+
+            $summariesPending = $tasks->contains(fn ($t) => $t->type === 'summarize' && $t->language === $run->primary_language
+                && ! $t->isFinished());
+
+            $ready = [];
+            foreach ($tasks->where('status', 'pending') as $task) {
+                $source = $task->depends_on ? $tasks->get($task->depends_on) : null;
+                if ($source && in_array($source->status, ['failed', 'cancelled'], true)) {
+                    $task->update(['status' => 'failed', 'error' => __('The source output failed, so it could not be translated.'), 'finished_at' => now()]);
+                    continue;
+                }
+                if ($source && ! in_array($source->status, ['done', 'skipped'], true)) {
+                    continue;
+                }
+                if ($task->input_kind === 'summaries' && $summariesPending) {
+                    continue;
+                }
+                // تحديث مشروط: لا تُرسل المهمة مرتين
+                if (ProcessingTask::where('id', $task->id)->where('status', 'pending')->update(['status' => 'queued'])) {
+                    $ready[] = $task->id;
+                }
+            }
+
+            $this->refreshCounters($run);
+
+            return $ready;
+        });
+
+        foreach ($toDispatch as $id) {
+            ProcessTaskJob::dispatch($id)->onQueue('ai');
+        }
+    }
+
+    /**
+     * ينفذ مهمة واحدة (يستدعيه ProcessTaskJob)
+     *
+     * @return array{success: bool, error: ?string, input_tokens: int, output_tokens: int, retryable: bool}
+     */
+    public function execute(ProcessingTask $task): array
+    {
+        $run = $task->run;
+        $book = $run->book;
+        $ai = app(AiProcessorService::class)->useProvider($run->provider);
+        // مقال الكتاب يستخدم توجيه المقال نفسه، ومدخله الملخصات
+        $type = $task->type === 'book_article' ? 'blog_article' : $task->type;
+
+        try {
+            return match ($task->input_kind) {
+                'chapter' => $ai->runTask($this->inputs->chapter($book, $task->original_file), $type, $task->language, $book->book_identify, $task->original_file),
+                'opening' => $ai->runTask($this->inputs->opening($book, (array) $task->input_files), $type, $task->language, $book->book_identify, $task->original_file),
+                'summaries' => $ai->runTask($this->inputs->summaries($book, (array) $task->input_files, $run->primary_language), $type, $task->language, $book->book_identify, $task->original_file),
+                'translate_of' => $ai->translateTask(
+                    $this->inputs->primaryOutput($book, $task->type, $task->original_file, $run->primary_language),
+                    $type, $run->primary_language, $task->language, $book->book_identify, $task->original_file
+                ),
+            };
+        } catch (\RuntimeException $e) {
+            return ['success' => false, 'error' => $e->getMessage(), 'input_tokens' => 0, 'output_tokens' => 0, 'retryable' => false];
+        }
+    }
+
+    /** يسجل نتيجة المهمة وتكلفتها، ثم يتقدم بالتشغيلة */
+    public function complete(ProcessingTask $task, array $result): void
+    {
+        $task->update([
+            'status' => $result['success'] ? 'done' : 'failed',
+            'error' => $result['success'] ? null : mb_substr((string) $result['error'], 0, 1000),
+            'input_tokens' => $task->input_tokens + $result['input_tokens'],
+            'output_tokens' => $task->output_tokens + $result['output_tokens'],
+            'cost' => $task->cost + BatchPlanner::cost($task->run->provider, $result['input_tokens'], $result['output_tokens']),
+            'finished_at' => now(),
+        ]);
+
+        $this->advance($task->run);
+    }
+
+    /** إعادة المهام الفاشلة (ومهام الترجمة التي فشلت بسببها) إلى الانتظار */
+    public function retry(ProcessingRun $run, ?int $taskId = null): int
+    {
+        $count = $run->tasks()->where('status', 'failed')->when($taskId, fn ($q) => $q->where('id', $taskId))
+            ->update(['status' => 'pending', 'error' => null, 'finished_at' => null]);
+        if ($count) {
+            $run->update(['status' => 'running', 'finished_at' => null]);
+            $this->advance($run);
+        }
+
+        return $count;
+    }
+
+    public function cancel(ProcessingRun $run): void
+    {
+        $run->update(['status' => 'cancelled']);
+        $this->advance($run);
+    }
+
+    private function refreshCounters(ProcessingRun $run): void
+    {
+        $stats = $run->tasks()->selectRaw('status, COUNT(*) n, SUM(input_tokens) i, SUM(output_tokens) o, SUM(cost) c')
+            ->groupBy('status')->get()->keyBy('status');
+        $active = collect(['pending', 'queued', 'processing'])->sum(fn ($s) => (int) ($stats[$s]->n ?? 0));
+
+        $run->fill([
+            'tasks_done' => (int) ($stats['done']->n ?? 0),
+            'tasks_failed' => (int) ($stats['failed']->n ?? 0),
+            'tasks_skipped' => (int) ($stats['skipped']->n ?? 0),
+            'input_tokens' => (int) $stats->sum('i'),
+            'output_tokens' => (int) $stats->sum('o'),
+            'actual_cost' => (float) $stats->sum('c'),
+        ]);
+        if ($active === 0 && $run->status !== 'cancelled') {
+            $run->status = 'done';
+            $run->finished_at ??= now();
+        } elseif ($active === 0 && $run->status === 'cancelled') {
+            $run->finished_at ??= now();
+        }
+        $run->save();
+    }
+}

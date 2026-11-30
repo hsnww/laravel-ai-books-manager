@@ -1,13 +1,10 @@
 @extends('books.site.layout')
 
-@section('title', $chapter->title)
-@section('description', $site->excerpt($chapter->summary ?? $chapter->body, 160))
-
 @php
     $uiRtl = app()->getLocale() === 'ar';
     $minutes = max(1, (int) ceil($chapter->words / 200));
     // لغة بملخصات فقط: لا نص كامل للفصل بهذه اللغة
-    $hasText = $bodyHtml !== '';
+    $hasText = $chapter->has_text;
 @endphp
 
 @push('top')
@@ -45,7 +42,7 @@
                 @foreach ($chapters as $c)
                     @php $current = $c->number === $chapter->number; @endphp
                     <li>
-                        <a href="{{ route('books.site.chapter', [$book->book_identify, $lang, $c->number]) }}"
+                        <a href="{{ $site->url($book, $language, 'chapter', $c) }}"
                            @if ($current) aria-current="page" @endif
                            class="flex gap-2.5 px-3 py-2 rounded-lg leading-snug
                                   {{ $current ? 'bg-blue-50 text-blue-800 font-semibold' : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900' }}">
@@ -59,9 +56,10 @@
     </aside>
 
     <!-- الفصل -->
-    <article class="min-w-0"
-             x-data="{ tab: {{ $hasText ? 'false' : 'true' }} || (location.hash === '#summary' && {{ $summaryHtml ? 'true' : 'false' }}) ? 'summary' : 'text' }"
-             x-init="$watch('tab', t => history.replaceState(null, '', t === 'summary' ? '#summary' : location.pathname))">
+    <article class="min-w-0">
+        <div class="max-w-3xl mx-auto mb-6">
+            @include('books.site.partials.breadcrumbs', ['trail' => [[$chapter->title, null]]])
+        </div>
 
         <header class="max-w-3xl mx-auto" dir="{{ $contentDir }}">
             <p class="text-sm text-stone-500">
@@ -70,6 +68,35 @@
                 <i class="far fa-clock me-1"></i>{{ __(':m min', ['m' => $minutes]) }}
             </p>
             <h1 class="reader-heading mt-2 text-3xl sm:text-4xl font-bold text-stone-900 leading-tight">{{ $chapter->title }}</h1>
+            <div class="mt-3">
+                @can('manage-books')
+                    <a href="{{ route('book-outputs.show', ['bookIdentify' => $book->book_identify, 'file' => $chapter->file]) }}"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-800 text-white hover:bg-stone-700 text-sm" title="{{ __('Review or delete this chapter and its outputs') }}">
+                        <i class="fas fa-tools text-xs"></i>{{ __('Manage chapter') }}
+                    </a>
+                @endcan
+            </div>
+            @if ($privateView)
+                <p class="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-800 text-white text-xs">
+                    <i class="fas fa-eye-slash"></i>{{ __('This text is protected: visible to you only, not to visitors or search engines.') }}
+                </p>
+            @endif
+
+            {{-- وجوه الفصل الأخرى: لكل منها صفحتها (بدل تبويبات تكرر المحتوى نفسه في صفحتين) --}}
+            @if ($hasText && ($chapter->has_summary || $chapter->has_key_points))
+                <div class="mt-5 flex flex-wrap gap-2 text-sm">
+                    @if ($chapter->has_summary)
+                        <a href="{{ $site->url($book, $language, 'summary', $chapter) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 ring-1 ring-amber-200 text-amber-900 hover:ring-amber-400">
+                            <i class="fas fa-align-left text-xs"></i>{{ __('Chapter summary') }}
+                        </a>
+                    @endif
+                    @if ($chapter->has_key_points)
+                        <a href="{{ $site->url($book, $language, 'key_point', $chapter) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white ring-1 ring-stone-200 text-stone-700 hover:ring-blue-300 hover:text-blue-700">
+                            <i class="fas fa-list-check text-xs"></i>{{ __('Key points') }}
+                        </a>
+                    @endif
+                </div>
+            @endif
         </header>
 
         @unless ($hasText)
@@ -81,33 +108,13 @@
             </div>
         @endunless
 
-        @if ($summaryHtml && $hasText)
-            <div class="max-w-3xl mx-auto mt-6 border-b border-stone-200" role="tablist">
-                <div class="flex gap-6 text-sm">
-                    <button type="button" role="tab" @click="tab = 'text'" :aria-selected="tab === 'text'"
-                            :class="tab === 'text' ? 'border-blue-600 text-blue-700' : 'border-transparent text-stone-500 hover:text-stone-800'"
-                            class="-mb-px py-3 border-b-2 font-medium">
-                        <i class="fas fa-book-open me-1.5"></i>{{ __('Full text') }}
-                    </button>
-                    <button type="button" role="tab" @click="tab = 'summary'" :aria-selected="tab === 'summary'"
-                            :class="tab === 'summary' ? 'border-blue-600 text-blue-700' : 'border-transparent text-stone-500 hover:text-stone-800'"
-                            class="-mb-px py-3 border-b-2 font-medium">
-                        <i class="fas fa-align-left me-1.5"></i>{{ __('Chapter summary') }}
-                    </button>
-                </div>
-            </div>
-        @endif
-
         <div class="max-w-3xl mx-auto mt-8">
             @if ($hasText)
-                <div x-show="tab === 'text'" class="reader reader-body" dir="{{ $contentDir }}">
+                <div class="reader reader-body" dir="{{ $contentDir }}">
                     {!! $bodyHtml !!}
                 </div>
-            @endif
-
-            @if ($summaryHtml)
-                <div x-show="tab === 'summary'" x-cloak dir="{{ $contentDir }}"
-                     class="reader reader-body bg-amber-50/60 ring-1 ring-amber-200/70 rounded-2xl p-6 sm:p-8">
+            @elseif ($summaryHtml)
+                <div dir="{{ $contentDir }}" class="reader reader-body bg-amber-50/60 ring-1 ring-amber-200/70 rounded-2xl p-6 sm:p-8">
                     {!! $summaryHtml !!}
                 </div>
             @endif
@@ -116,7 +123,7 @@
         <!-- التنقل بين الفصول -->
         <nav class="max-w-3xl mx-auto mt-14 grid sm:grid-cols-2 gap-3" aria-label="{{ __('Chapter navigation') }}">
             @if ($previous)
-                <a href="{{ route('books.site.chapter', [$book->book_identify, $lang, $previous->number]) }}"
+                <a href="{{ $site->url($book, $language, 'chapter', $previous) }}" rel="prev"
                    class="group block p-4 rounded-xl bg-white ring-1 ring-stone-200 hover:ring-blue-300">
                     <span class="text-xs text-stone-400"><i class="fas fa-arrow-{{ $uiRtl ? 'right' : 'left' }} me-1"></i>{{ __('Previous chapter') }}</span>
                     <span class="block mt-1 font-medium text-stone-800 group-hover:text-blue-700 line-clamp-2" dir="{{ $contentDir }}">{{ $previous->title }}</span>
@@ -125,13 +132,13 @@
                 <span class="hidden sm:block"></span>
             @endif
             @if ($next)
-                <a href="{{ route('books.site.chapter', [$book->book_identify, $lang, $next->number]) }}"
+                <a href="{{ $site->url($book, $language, 'chapter', $next) }}" rel="next"
                    class="group block p-4 rounded-xl bg-white ring-1 ring-stone-200 hover:ring-blue-300 text-end">
                     <span class="text-xs text-stone-400">{{ __('Next chapter') }}<i class="fas fa-arrow-{{ $uiRtl ? 'left' : 'right' }} ms-1"></i></span>
                     <span class="block mt-1 font-medium text-stone-800 group-hover:text-blue-700 line-clamp-2" dir="{{ $contentDir }}">{{ $next->title }}</span>
                 </a>
             @else
-                <a href="{{ route('books.site.home', [$book->book_identify, $lang]) }}"
+                <a href="{{ $site->url($book, $language, 'book') }}"
                    class="block p-4 rounded-xl bg-blue-600 text-white hover:bg-blue-700 text-end">
                     <span class="text-xs text-blue-100">{{ __('You finished the book') }}</span>
                     <span class="block mt-1 font-medium">{{ __('Back to book home') }}</span>

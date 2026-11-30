@@ -66,9 +66,19 @@ class User extends Authenticatable implements MustVerifyEmail, FilamentUser
     /**
      * Determine if the user can access the Filament admin panel.
      */
+    /** لوحة الإدارة لمن يدير الكتب فقط (فيها رفع الكتب)، والأقسام الحساسة داخلها مقيدة أكثر */
     public function canAccessPanel(Panel $panel): bool
     {
-        return $this->isSiteAdmin();
+        return $this->canManageBooks();
+    }
+
+    /**
+     * رفع الكتب وكل أدواتها (الملفات، معالجة PDF، تقسيم النص، المعالجة الذكية، الأغلفة):
+     * super_admin و admin، أو من مُنح صلاحية books.manage صراحةً. غير ذلك ممنوع.
+     */
+    public function canManageBooks(): bool
+    {
+        return $this->hasRole(['super_admin', 'admin']) || $this->hasPermissionTo('books.manage');
     }
 
     /**

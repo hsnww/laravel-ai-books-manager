@@ -38,6 +38,17 @@ return [
             'report' => false,
         ],
 
+        // ملفات الكتب (PDF الأصلي، النصوص المستخرجة والمعالجة، أجزاء PDF وصورها): خاصة، لا تُخدم للعامة.
+        // تصل إليها الإدارة فقط عبر مسار book-files المحمي بصلاحية manage-books.
+        'books' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/books'),
+            'visibility' => 'private',
+            'throw' => false,
+            'report' => false,
+        ],
+
+        // عام: أغلفة الكتب فقط (صور تُعرض للزوار ومحركات البحث)
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

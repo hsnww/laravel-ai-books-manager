@@ -16,7 +16,7 @@
         {{-- عن الموقع --}}
         <div>
             <a href="{{ route('home') }}" class="inline-flex items-center gap-2 text-white text-lg font-bold">
-                <i class="fas fa-brain text-blue-400"></i>{{ __('AI Books Manager') }}
+                <i class="fas fa-lightbulb text-amber-400"></i>{{ \App\Support\Site::name() }}
             </a>
             <p class="mt-3 text-sm leading-relaxed text-stone-400">
                 {{ __('A platform for extracting book texts, processing them with AI, and reading them in several languages.') }}
@@ -41,9 +41,10 @@
         <nav aria-label="{{ __('Information') }}">
             <h2 class="text-sm font-semibold text-white">{{ __('Information') }}</h2>
             <ul class="mt-3 space-y-2 text-sm">
-                <li><a href="#" class="hover:text-white"><i class="fas fa-user-shield w-5 text-stone-500"></i>{{ __('Privacy policy') }}</a></li>
-                <li><a href="#" class="hover:text-white"><i class="fas fa-file-contract w-5 text-stone-500"></i>{{ __('Terms of use') }}</a></li>
+                <li><a href="{{ route('privacy') }}" class="hover:text-white"><i class="fas fa-user-shield w-5 text-stone-500"></i>{{ __('Privacy policy') }}</a></li>
+                <li><a href="{{ route('terms') }}" class="hover:text-white"><i class="fas fa-file-contract w-5 text-stone-500"></i>{{ __('Terms of use') }}</a></li>
                 <li><a href="#" class="hover:text-white"><i class="fas fa-envelope w-5 text-stone-500"></i>{{ __('Contact us') }}</a></li>
+                <li><a href="{{ route('sitemap') }}" class="hover:text-white"><i class="fas fa-sitemap w-5 text-stone-500"></i>{{ __('Sitemap') }}</a></li>
             </ul>
         </nav>
 
@@ -65,7 +66,7 @@
 
     <div class="border-t border-stone-800">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-stone-500">
-            <p>&copy; {{ date('Y') }} {{ __('AI Books Manager') }}. {{ __('All rights reserved.') }}</p>
+            <p>&copy; {{ date('Y') }} {{ \App\Support\Site::name() }}. {{ __('All rights reserved.') }}</p>
             <p>{{ __('Built with Laravel · Texts processed with Claude and Gemini') }}</p>
         </div>
     </div>

@@ -1,17 +1,23 @@
 @php
     $uiDir = app()->getLocale() === 'ar' ? 'rtl' : 'ltr';
     // تبديل اللغة: الصفحة نفسها إن أمكن (يمررها القالب الفرعي)، وإلا واجهة الكتاب
-    $languageUrl ??= fn (string $l) => route('books.site.home', [$book->book_identify, $site->slug($l)]);
+    $languageUrl ??= fn (string $l) => $site->url($book, $l, 'book');
+    $sections = array_filter([
+        // [المسار، الرابط، الأيقونة، التسمية]
+        ['contents', $site->url($book, $language, 'book') . '#contents', 'fa-list-ul', __('Contents')],
+        $hasSummaries ? ['books.site.summary*', $site->url($book, $language, 'summaries'), 'fa-align-left', __('Summary')] : null,
+        $hasKeyPoints ? ['books.site.key-points*', $site->url($book, $language, 'key_points'), 'fa-list-check', __('Key points')] : null,
+        $hasArticles ? ['books.site.article*', $site->url($book, $language, 'articles'), 'fa-newspaper', __('Articles')] : null,
+        $hasReadingGuide ? ['books.site.reading-guide', $site->url($book, $language, 'reading_guide'), 'fa-comments', __('Reading guide')] : null,
+        $hasGlossary ? ['books.site.glossary', $site->url($book, $language, 'glossary'), 'fa-spell-check', __('Glossary')] : null,
+    ]);
 @endphp
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" dir="{{ $uiDir }}">
+<html lang="{{ $seo->lang }}" dir="{{ $uiDir }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@yield('title') · {{ $bookTitle }}</title>
-    @hasSection('description')
-        <meta name="description" content="@yield('description')">
-    @endif
+    @include('books.site.partials.seo')
 
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700|ibm-plex-sans-arabic:400,500,600,700|noto-naskh-arabic:400,500,600,700&display=swap" rel="stylesheet">
@@ -26,21 +32,25 @@
     <div class="bg-stone-900 text-stone-300 text-xs">
         <div class="max-w-6xl mx-auto px-4 h-9 flex items-center gap-4">
             <a href="{{ route('home') }}" class="font-semibold text-white hover:text-blue-200">
-                <i class="fas fa-brain me-1.5 text-blue-300"></i>{{ __('AI Books Manager') }}
+                <i class="fas fa-lightbulb me-1.5 text-amber-300"></i>{{ \App\Support\Site::name() }}
             </a>
             <nav class="flex items-center gap-4" aria-label="{{ __('Site navigation') }}">
                 <a href="{{ route('home') }}" class="hover:text-white"><i class="fas fa-home me-1"></i>{{ __('Home') }}</a>
                 <a href="{{ route('books.index') }}" class="hover:text-white"><i class="fas fa-book-open me-1"></i>{{ __('Library') }}</a>
             </nav>
-            @auth
+            @can('manage-books')
                 <nav class="ms-auto hidden sm:flex items-center gap-4" aria-label="{{ __('Book tools') }}">
                     <a href="{{ route('file-manager.show', $book->book_identify) }}" class="hover:text-white"><i class="fas fa-folder-open me-1"></i>{{ __('Files') }}</a>
                     @if (\App\Models\Book::hasSourcePdf($book->book_identify))
                         <a href="{{ route('book-split.show', $book->book_identify) }}" class="hover:text-white"><i class="fas fa-file-pdf me-1"></i>{{ __('Process PDF') }}</a>
+                    @elseif (\App\Models\Book::hasSourceText($book->book_identify))
+                        <a href="{{ route('book-import.show', $book->book_identify) }}" class="hover:text-white"><i class="fas fa-file-alt me-1"></i>{{ __('Split text') }}</a>
                     @endif
                     <a href="{{ route('ai-processor.show', $book->book_identify) }}" class="hover:text-white"><i class="fas fa-cogs me-1"></i>{{ __('Process') }}</a>
+                    <a href="{{ route('book-covers.show', $book->book_identify) }}" class="hover:text-white"><i class="fas fa-image me-1"></i>{{ __('Cover') }}</a>
+                    <a href="{{ route('book-social.show', $book->book_identify) }}" class="hover:text-white"><i class="fab fa-twitter me-1"></i>{{ __('X threads') }}</a>
                 </nav>
-            @endauth
+            @endcan
         </div>
     </div>
 
@@ -53,23 +63,20 @@
                 <i class="fas fa-book-open"></i>
             </a>
 
-            <a href="{{ route('books.site.home', [$book->book_identify, $lang]) }}"
+            <a href="{{ $site->url($book, $language, 'book') }}"
                dir="{{ $contentDir }}"
                class="min-w-0 flex-1 font-semibold text-stone-900 truncate hover:text-blue-700">
                 {{ $bookTitle }}
             </a>
 
             <nav class="flex items-center gap-1 text-sm">
-                <a href="{{ route('books.site.home', [$book->book_identify, $lang]) }}#contents"
-                   class="px-3 py-2 rounded-lg text-stone-600 hover:bg-stone-100 hover:text-stone-900">
-                    <i class="fas fa-list-ul sm:me-1.5"></i><span class="hidden sm:inline">{{ __('Contents') }}</span>
-                </a>
-                @if ($hasSummaries)
-                    <a href="{{ route('books.site.summary', [$book->book_identify, $lang]) }}"
-                       class="px-3 py-2 rounded-lg hover:bg-stone-100 hover:text-stone-900 {{ request()->routeIs('books.site.summary') ? 'text-blue-700 font-medium' : 'text-stone-600' }}">
-                        <i class="fas fa-align-left sm:me-1.5"></i><span class="hidden sm:inline">{{ __('Summary') }}</span>
+                @foreach ($sections as [$routeName, $href, $icon, $label])
+                    <a href="{{ $href }}" title="{{ $label }}"
+                       @if (request()->routeIs($routeName)) aria-current="page" @endif
+                       class="px-3 py-2 rounded-lg hover:bg-stone-100 hover:text-stone-900 {{ request()->routeIs($routeName) ? 'text-blue-700 font-medium' : 'text-stone-600' }}">
+                        <i class="fas {{ $icon }} md:me-1.5"></i><span class="hidden md:inline">{{ $label }}</span>
                     </a>
-                @endif
+                @endforeach
 
                 <!-- لغة المحتوى = لغة الموقع -->
                 @if ($languages->count() > 1)
@@ -100,6 +107,14 @@
     </header>
 
     <main class="flex-1">
+        {{-- كتاب مخفي: يراه المدير فقط، والتنبيه يذكّره بذلك --}}
+        @if (isset($book) && ! $book->is_published)
+            <div class="bg-red-50 border-b border-red-200 text-red-800 text-sm">
+                <div class="max-w-6xl mx-auto px-4 py-2.5">
+                    <i class="fas fa-eye-slash me-1.5"></i>{{ __('This book is hidden from visitors. Only book managers can see this page.') }}
+                </div>
+            </div>
+        @endif
         @yield('content')
     </main>
 

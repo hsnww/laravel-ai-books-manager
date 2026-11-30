@@ -29,6 +29,21 @@ class AiProcessorService
     /** المزوّد المختار لهذا الطلب (claude | gemini)؛ null = الإعداد العام AI_PROVIDER */
     private ?string $provider = null;
 
+    /** وضع الطابور: لا فحص تكرار بالجلسة (لا جلسة في العامل، والتكرار تمنعه المهام نفسها) */
+    private bool $batchMode = false;
+
+    /** توكنات الطلبات منذ آخر تصفير (للتكلفة الفعلية في المعالجة الدفعية) */
+    private array $usage = ['input' => 0, 'output' => 0];
+
+    /** هل كان آخر فشل مؤقتًا (حد الطلبات، خطأ خادم، انقطاع) فتصح إعادة المحاولة؟ */
+    private bool $lastRetryable = false;
+
+    /** معلومات كتاب جاهزة (عنوان، مؤلف، ملخص) من ترجمة: تُحفظ دون طلب استخراج ثانٍ */
+    private bool $preformattedInfo = false;
+
+    /** طلب لا يحتاج تفكيرًا طويلًا (ترجمة المخرجات): تفكير/جهد منخفض لتقليل التكلفة */
+    private bool $lowThinking = false;
+
     public function __construct()
     {
         $this->apiKey = config('services.gemini.api_key');
@@ -76,9 +91,11 @@ class AiProcessorService
         $book = Book::where('book_identify', $bookIdentify)->first();
         if (!$book) {
             // Create new book record if not exists
+            // مجلد قديم بلا سجل كتاب: اللغة تُكشف من نص الفصول (كانت "arabic" دائمًا)
+            $detected = app(\App\Services\LanguageDetector::class)->detectBook($bookIdentify);
             $book = Book::create([
                 'book_identify' => $bookIdentify,
-                'book_language' => 'arabic', // default
+                'book_language' => $detected ? app(\App\Services\BookSiteService::class)->code($detected) : 'ar',
                 'user_id' => auth()->id() ?? 1, // default user
             ]);
         }
@@ -126,6 +143,13 @@ class AiProcessorService
      */
         public function processText($originalText, $processingOptions, $targetLanguage, $bookIdentify, $originalFile)
     {
+        // كل نوع بطلب ورد مستقلين. كانت الأنواع تُدمج في توجيه واحد ورد واحد يُحفظ كاملًا تحت
+        // كل نوع، فيحوي "دليل القراءة" معلومات الكتاب، و"الملخص" الترجمةَ أيضًا.
+        $processingOptions = array_values(array_unique((array) $processingOptions));
+        if (count($processingOptions) > 1) {
+            return $this->processEachType($originalText, $processingOptions, $targetLanguage, $bookIdentify, $originalFile);
+        }
+
         $startTime = microtime(true);
         
         Log::info('=== AI PROCESSING START ===', [
@@ -148,8 +172,8 @@ class AiProcessorService
             // فحص لتجنب معالجة متكررة لنفس النص
             $textHash = md5($originalText . serialize($processingOptions) . $targetLanguage);
             $sessionKey = 'processed_texts_' . $bookId;
-            $processedTexts = session($sessionKey, []);
-            
+            $processedTexts = $this->batchMode ? [] : session($sessionKey, []);
+
             if (in_array($textHash, $processedTexts)) {
                 Log::info('Text already processed, skipping', [
                     'book_id' => $bookId,
@@ -168,9 +192,9 @@ class AiProcessorService
             // Log processing start (minimal logging)
             $this->logProcessingHistory($bookId, $originalFile, $processingOptions, $targetLanguage, 'in_progress');
             
-            // Build prompt
-            $prompt = $this->buildPrompt($processingOptions, $targetLanguage);
-            
+            // Build prompt (مع قواعد الحقوق حسب حالة الكتاب)
+            $prompt = $this->buildPrompt($processingOptions, $targetLanguage, Book::find($bookId));
+
             Log::info('Prompt built successfully', [
                 'prompt_length' => strlen($prompt),
                 'processing_options' => $processingOptions
@@ -201,8 +225,10 @@ class AiProcessorService
                 $this->logProcessingHistory($bookId, $originalFile, $processingOptions, $targetLanguage, 'success', null, $processingTime);
                 
                 // تحديث الجلسة لتتبع النصوص المعالجة
-                $processedTexts[] = $textHash;
-                session([$sessionKey => $processedTexts]);
+                if (! $this->batchMode) {
+                    $processedTexts[] = $textHash;
+                    session([$sessionKey => $processedTexts]);
+                }
                 
                 Log::info('=== AI PROCESSING COMPLETED SUCCESSFULLY ===', [
                     'processing_time_ms' => $processingTime,
@@ -244,11 +270,56 @@ class AiProcessorService
     }
     
     /**
+     * يعالج عدة أنواع على النص نفسه: طلب لكل نوع. معلومات الكتاب أولًا، لتستفيد بقية الأنواع
+     * من العنوان والمؤلف الصحيحين في {book_title} و{book_author}.
+     */
+    private function processEachType($originalText, array $types, $targetLanguage, $bookIdentify, $originalFile): array
+    {
+        usort($types, fn ($a, $b) => ($b === 'extract_info') <=> ($a === 'extract_info'));
+        $labels = $this->getAvailableProcessingOptions();
+
+        $texts = [];
+        $done = [];
+        $errors = [];
+        $time = 0;
+        foreach ($types as $type) {
+            $result = $this->processText($originalText, [$type], $targetLanguage, $bookIdentify, $originalFile);
+            $label = $labels[$type] ?? $type;
+            $time += (int) ($result['processing_time'] ?? 0);
+            if ($result['success']) {
+                $done[] = $label;
+                $texts[] = "## {$label}\n\n" . ($result['text'] ?? '');
+            } else {
+                $errors[] = "{$label}: " . ($result['error'] ?? '');
+            }
+        }
+
+        $text = implode("\n\n---\n\n", $texts);
+        if ($errors === []) {
+            return ['success' => true, 'text' => $text, 'processing_time' => $time];
+        }
+
+        return [
+            'success' => false,
+            'text' => $text ?: null,
+            'error' => implode(' | ', $errors) . ($done ? ' — ' . __('Saved: :types', ['types' => implode('، ', $done)]) : ''),
+            'processing_time' => $time,
+        ];
+    }
+
+    /**
      * Build prompt from database prompts
      */
-    private function buildPrompt($processingOptions, $targetLanguage)
+    private function buildPrompt($processingOptions, $targetLanguage, ?Book $book = null)
     {
         $combinedPrompt = '';
+        // عنوان الكتاب ومؤلفه لمتغيرات التوجيه {book_title} و {book_author}: بلغة الطلب إن كانت
+        // حقيقية، وإلا بلغة الكتاب الأصلية (لا "غير محدد")
+        $known = $book ? $this->knownBookInfo($book->id, $targetLanguage) : null;
+        $bookInfo = $known ? (object) [
+            'title' => $known['current_title'] ?: $known['title'],
+            'author' => $known['current_author'] ?: $known['author'],
+        ] : null;
         
         // Get prompts from database with language-specific fallback logic
         foreach ($processingOptions as $option) {
@@ -305,6 +376,17 @@ class AiProcessorService
                 Log::info('Found prompt: ' . $prompt->name . ' (ID: ' . $prompt->id . ', Language: ' . $prompt->language . ')');
                 // Replace {language} placeholder with the target language
                 $promptText = str_replace('{language}', $targetLanguage, $prompt->prompt_text);
+                // حساب المكتبة على X: يكتب النموذج الرمز {handle}، ويُستبدل بالحساب الحالي عند العرض
+                // (فتغيير X_HANDLE لاحقًا يسري على السلاسل القديمة أيضًا)
+                $promptText = str_replace('{x_handle_line}', $prompt->language === 'arabic'
+                    ? 'وادعُ لمتابعة حساب المكتبة بكتابة الرمز {handle} كما هو (سيُستبدل باسم الحساب).'
+                    : 'Invite readers to follow the library account by writing the token {handle} exactly as written (it will be replaced by the account name).', $promptText);
+
+                // قواعد حقوق المؤلف حسب حالة الكتاب (محمي/ملك عام) لما يُنشر للعامة
+                $promptText = \App\Support\CopyrightRules::fill(
+                    $promptText, $searchOption, $book, $prompt->language === 'arabic' ? 'arabic' : 'english',
+                    $bookInfo?->title, $bookInfo?->author
+                );
                 $combinedPrompt .= $promptText . "\n\n";
             } else {
                 Log::error('No prompt found for type: ' . $searchOption);
@@ -344,6 +426,114 @@ class AiProcessorService
         return $combinedPrompt;
     }
     
+    // ---------------------------------------------------------------------
+    // المعالجة الدفعية (الطابور)
+    // ---------------------------------------------------------------------
+
+    /**
+     * مهمة واحدة من الطابور: نوع واحد بلغة واحدة على نص (فصل، بداية الكتاب، أو ملخصات الفصول).
+     * تمر بالمسار نفسه للصفحة التفاعلية (التوجيهات وقواعد الحقوق والحفظ)، مع التوكنات وقابلية الإعادة.
+     *
+     * @return array{success: bool, error?: string, input_tokens: int, output_tokens: int, retryable: bool}
+     */
+    public function runTask(string $text, string $type, string $language, string $bookIdentify, string $originalFile): array
+    {
+        $this->startTask();
+        $result = $this->processText($text, [$type], $language, $bookIdentify, $originalFile);
+
+        return $this->taskResult($result);
+    }
+
+    /**
+     * ترجمة مُخرج أساسي (ملخص، دليل، تغريدات...) إلى لغة أخرى مع الحفاظ على بنيته،
+     * ثم حفظه تحت نوعه الأصلي بتلك اللغة (ملخص إنجليزي في جدول الملخصات، لا الترجمات).
+     */
+    public function translateTask(string $sourceText, string $type, string $fromLanguage, string $language, string $bookIdentify, string $originalFile): array
+    {
+        $this->startTask();
+        $bookId = $this->getBookId($bookIdentify);
+
+        $format = $type === 'extract_info'
+            ? "The text has the book title on the first line, the author on the second line, then a summary. Keep exactly this format. Use the book's well-known published title in {$language} if one exists, and the conventional spelling of the author's name.\n"
+            : '';
+        $prompt = <<<PROMPT
+        Translate the following text from {$fromLanguage} into {$language}.
+        {$format}- Keep exactly the same structure: headings, lists, numbering, paragraphs, line breaks and emphasis.
+        - If the first line starts with "Title:", keep the word "Title:" exactly as written (in English) and translate only the title after it.
+        - Keep these tokens exactly as written, untranslated: {link} and {handle}.
+        - Keep separator lines (such as --- or numbering like 1/ 2/) as they are.
+        - If a line starts with a label such as "Keywords:" or "الكلمات المفتاحية:", translate the label and the keywords.
+        - Use the conventional spelling of names in {$language}. Translate faithfully; add nothing and leave nothing out.
+        - Reply with the translation only, no notes.
+
+        TEXT:
+        {$sourceText}
+        PROMPT;
+
+        $this->lowThinking = true;
+        try {
+            $response = $this->callAiModel($prompt);
+        } finally {
+            $this->lowThinking = false;
+        }
+        if (! $response['success']) {
+            $this->logProcessingHistory($bookId, $originalFile, [$type], $language, 'failed', $response['error']);
+
+            return $this->taskResult($response);
+        }
+
+        // إن ترجم النموذج كلمة "Title:" نفسها ("Titre :" مثلًا) نعيدها، ليُلتقط العنوان ولا يبقى في النص
+        if (str_starts_with(ltrim($sourceText), 'Title:')) {
+            $response['text'] = preg_replace('/^\s*[^\n:：]{1,25}[:：]\s*/u', 'Title: ', ltrim($response['text']), 1);
+        }
+
+        try {
+            $this->preformattedInfo = $type === 'extract_info';
+            $this->saveResults($response['text'], [$type], $language, $bookId, $originalFile);
+        } finally {
+            $this->preformattedInfo = false;
+        }
+        $this->logProcessingHistory($bookId, $originalFile, [$type], $language, 'success');
+
+        return $this->taskResult(['success' => true]);
+    }
+
+    private function startTask(): void
+    {
+        $this->batchMode = true;
+        $this->usage = ['input' => 0, 'output' => 0];
+        $this->lastRetryable = false;
+    }
+
+    private function taskResult(array $result): array
+    {
+        return [
+            'success' => (bool) ($result['success'] ?? false),
+            'error' => $result['error'] ?? null,
+            'input_tokens' => $this->usage['input'],
+            'output_tokens' => $this->usage['output'],
+            'retryable' => ! ($result['success'] ?? false) && $this->lastRetryable,
+        ];
+    }
+
+    /** طلب مباشر للنموذج بلا حفظ، لمهام مساعدة صغيرة (مثل اقتراح عناوين الفصول) */
+    public function complete(string $prompt): array
+    {
+        return $this->callAiModel($prompt);
+    }
+
+    /** طلب مباشر بتفكير منخفض (ترجمة قصيرة)، مع توكناته */
+    public function completeLight(string $prompt): array
+    {
+        $this->usage = ['input' => 0, 'output' => 0];
+        $this->lowThinking = true;
+        try {
+            return $this->callAiModel($prompt) + ['input_tokens' => $this->usage['input'], 'output_tokens' => $this->usage['output']];
+        } finally {
+            $this->lowThinking = false;
+        }
+    }
+
     /**
      * يرسل الطلب إلى مزوّد الذكاء الاصطناعي المختار في AI_PROVIDER (claude أو gemini).
      * يعيد دائمًا: ['success' => true, 'text' => ...] أو ['success' => false, 'error' => ...]
@@ -378,7 +568,8 @@ class AiProcessorService
                 maxTokens: config('services.anthropic.max_tokens'),
                 messages: [['role' => 'user', 'content' => $this->cleanText($prompt)]],
                 model: $model,
-                outputConfig: ['effort' => config('services.anthropic.effort')],
+                // الترجمة: جهد منخفض (لا تحتاج تفكيرًا طويلًا)
+                outputConfig: ['effort' => $this->lowThinking ? 'low' : config('services.anthropic.effort')],
                 fallbacks: $useFallback ? 'default' : null,
                 betas: $useFallback ? ['server-side-fallback-2026-07-01'] : null,
             );
@@ -389,6 +580,8 @@ class AiProcessorService
                 'input_tokens' => $message->usage->inputTokens,
                 'output_tokens' => $message->usage->outputTokens,
             ]);
+            $this->usage['input'] += (int) $message->usage->inputTokens;
+            $this->usage['output'] += (int) $message->usage->outputTokens;
 
             if ($message->stopReason === 'refusal') {
                 return ['success' => false, 'error' => 'رفض النموذج معالجة هذا النص'];
@@ -422,12 +615,15 @@ class AiProcessorService
             return ['success' => false, 'error' => 'رصيد حساب Claude غير كافٍ'];
         } catch (RateLimitException $e) {
             Log::warning('Claude API rate limited: ' . $e->getMessage());
+            $this->lastRetryable = true;
             return ['success' => false, 'error' => 'تجاوزت حد الطلبات لدى Claude، أعد المحاولة بعد قليل'];
         } catch (APIStatusException $e) {
             Log::error("Claude API error {$e->status}: " . $e->getMessage());
+            $this->lastRetryable = $e->status >= 500; // 500/529 (مزدحم): مؤقت
             return ['success' => false, 'error' => "خطأ من Claude ({$e->status})"];
         } catch (APIConnectionException $e) {
             Log::error('Claude API connection error: ' . $e->getMessage());
+            $this->lastRetryable = true;
             return ['success' => false, 'error' => 'تعذّر الاتصال بـ Claude'];
         } catch (\Throwable $e) {
             Log::error('Claude API exception: ' . $e->getMessage());
@@ -446,7 +642,15 @@ class AiProcessorService
             
             $model = config('services.gemini.model');
 
-            $response = Http::withHeaders([
+            $generationConfig = [
+                'temperature' => 0.7,
+                'maxOutputTokens' => 16000,
+            ];
+            // الترجمة لا تحتاج "تفكيرًا" طويلًا: كان نحو 75% من تكلفتها توكنات تفكير
+            if ($this->lowThinking) {
+                $generationConfig['thinkingConfig'] = ['thinkingLevel' => 'low'];
+            }
+            $send = fn (array $config) => Http::withHeaders([
                 'Content-Type' => 'application/json',
                 'X-goog-api-key' => $this->apiKey
             ])->timeout(300)->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
@@ -457,14 +661,21 @@ class AiProcessorService
                         ]
                     ]
                 ],
-                'generationConfig' => [
-                    'temperature' => 0.7,
-                    'maxOutputTokens' => 16000,
-                ]
+                'generationConfig' => $config,
             ]);
+
+            $response = $send($generationConfig);
+            // نموذج لا يقبل ضبط التفكير: نعيد الطلب بدونه بدل أن تفشل الترجمة
+            if ($response->status() === 400 && isset($generationConfig['thinkingConfig'])
+                && str_contains(strtolower((string) $response->json('error.message')), 'think')) {
+                Log::warning('Gemini rejected thinkingConfig; retrying without it', ['model' => $model]);
+                unset($generationConfig['thinkingConfig']);
+                $response = $send($generationConfig);
+            }
 
             if (! $response->successful()) {
                 Log::error('Gemini API Error: ' . $response->body());
+                $this->lastRetryable = $response->status() === 429 || $response->status() >= 500;
                 return ['success' => false, 'error' => match ($response->status()) {
                     402 => 'رصيد Gemini نفد — اشحنه من AI Studio',
                     404 => "النموذج {$model} غير متاح؛ غيّر GEMINI_MODEL",
@@ -474,6 +685,9 @@ class AiProcessorService
             }
 
             Log::info('Gemini API usage', ['model' => $model] + (array) $response->json('usageMetadata'));
+            // توكنات التفكير تُحتسب مخرجات في الفوترة
+            $this->usage['input'] += (int) $response->json('usageMetadata.promptTokenCount');
+            $this->usage['output'] += (int) $response->json('usageMetadata.candidatesTokenCount') + (int) $response->json('usageMetadata.thoughtsTokenCount');
 
             if ($block = $response->json('promptFeedback.blockReason')) {
                 return ['success' => false, 'error' => "حجب Gemini هذا النص (السبب: {$block}) — جرّب Claude"];
@@ -496,6 +710,7 @@ class AiProcessorService
             
         } catch (\Exception $e) {
             Log::error('Gemini API Exception: ' . $e->getMessage());
+            $this->lastRetryable = true; // انقطاع أو مهلة
             return ['success' => false, 'error' => 'خطأ في الاتصال: ' . $e->getMessage()];
         }
     }
@@ -611,11 +826,19 @@ class AiProcessorService
                     Log::info('Creating BlogArticle record');
                     
                     try {
-                        // Calculate word count
-                        $wordCount = str_word_count(strip_tags($cleanedText));
-                        
-                        // Extract SEO keywords from the article (enhanced extraction)
-                        $seoKeywords = $this->extractSeoKeywords($cleanedText);
+                        // سطر "الكلمات المفتاحية: ..." الذي يكتبه النموذج في آخر المقال: يُحفظ ويُحذف من نصه
+                        $modelKeywords = '';
+                        if (preg_match('/\n\s*\**\s*(?:الكلمات المفتاحية|Keywords)\s*\**\s*[:：]\s*\**\s*(.+?)\s*$/u', "\n" . $cleanedText, $kw)) {
+                            $modelKeywords = trim(str_replace('**', '', $kw[1]));
+                            $cleanedText = rtrim(preg_replace('/\n\s*\**\s*(?:الكلمات المفتاحية|Keywords)\s*\**\s*[:：].*$/u', '', "\n" . $cleanedText));
+                            $cleanedText = ltrim($cleanedText, "\n");
+                        }
+
+                        // عدد الكلمات: str_word_count لا يعدّ الكلمات العربية
+                        $wordCount = count(preg_split('/\s+/u', trim(strip_tags($cleanedText)), -1, PREG_SPLIT_NO_EMPTY));
+
+                        // الكلمات المفتاحية: من النموذج، وإلا الاستخراج التلقائي القديم
+                        $seoKeywords = $modelKeywords !== '' ? mb_substr($modelKeywords, 0, 250) : $this->extractSeoKeywords($cleanedText);
                         
                         // Extract title from the processed text (before cleaning)
                         $extractedTitle = $this->extractTitleFromProcessedText($processedText);
@@ -718,6 +941,15 @@ class AiProcessorService
                         Log::info('Blog article text file saved as backup');
                     }
                     break;
+
+                // سلسلة تغريدات، دليل القراءة، لمن هذا الكتاب، المصطلحات: واحد لكل (ملف، لغة، نوع)
+                case 'x_thread':
+                case 'reading_guide':
+                case 'audience':
+                case 'glossary':
+                    $this->saveExtra($option, $processedText, $cleanedText, $title, $bookId, $originalFile, $targetLanguage);
+                    $this->saveProcessedTextFile($cleanedText, $bookId, $originalFile, $option, $targetLanguage);
+                    break;
             }
         }
         
@@ -727,6 +959,35 @@ class AiProcessorService
         ]);
     }
     
+    /** يحفظ مخرجات الأنواع الإضافية في book_extras (السلسلة تُفصل تغريدات) */
+    private function saveExtra(string $type, string $processedText, string $cleanedText, ?string $title, $bookId, $originalFile, $targetLanguage): void
+    {
+        $data = null;
+        $content = $cleanedText;
+
+        if ($type === 'x_thread') {
+            $thread = \App\Models\BookExtra::parseThread($processedText);
+            if ($thread['tweets'] === []) {
+                throw new \RuntimeException(__('The thread could not be read from the model output.'));
+            }
+            $data = ['tweets' => $thread['tweets']];
+            $title = $thread['title'] ?: $title;
+            $content = implode("
+
+", $thread['tweets']);
+        } else {
+            // سطر "العنوان: ..." يُحفظ عنوانًا لا جزءًا من النص
+            $content = trim(preg_replace('/^\s*\**\s*(?:العنوان|Title)\s*\**\s*[:：].*$/mu', '', $content, 1));
+        }
+
+        \App\Models\BookExtra::updateOrCreate(
+            ['book_id' => $bookId, 'original_file' => $originalFile, 'language' => $targetLanguage, 'type' => $type],
+            ['title' => mb_substr(trim((string) $title), 0, 500), 'content' => $content, 'data' => $data]
+        );
+
+        Log::info('Book extra saved', ['type' => $type, 'book_id' => $bookId, 'file' => $originalFile, 'tweets' => $data ? count($data['tweets']) : null]);
+    }
+
     /**
      * استخراج العنوان من النص المعالج
      */
@@ -838,8 +1099,12 @@ class AiProcessorService
             // Replace placeholders in the prompt
             $extractionPrompt = str_replace(
                 ['{language}', '{text}'],
-                [$language, substr($processedText, 0, 2000)], // زيادة عدد الأحرف من 500 إلى 2000
+                // mb_substr: substr كان يقطع الحرف العربي في منتصفه
+                [$language, mb_substr($processedText, 0, 2000)],
                 $prompt->prompt_text
+            );
+            $extractionPrompt = \App\Support\CopyrightRules::fill(
+                $extractionPrompt, 'extract_info', Book::find($bookId), $prompt->language === 'arabic' ? 'arabic' : 'english'
             );
             
             Log::info('Using database prompt', [
@@ -874,9 +1139,26 @@ class AiProcessorService
             ]);
         }
         
+        // ما نعرفه مسبقًا عن الكتاب (أدخله الرافع، أو سبق استخراجه): يُعطى للنموذج ليكتبه باللغة
+        // المطلوبة، ويُستعمل بدل "غير محدد" إن لم يجده النموذج في المقطع المرسل
+        $known = $this->knownBookInfo($bookId, $language);
+        $title = $author = $summary = '';
+        if ($known['title'] !== '' || $known['author'] !== '') {
+            $extractionPrompt .= "\n\nKnown details of this book, entered by the uploader (reliable — use them even if the excerpt does not show them):\n"
+                . ($known['title'] !== '' ? "Title: {$known['title']}\n" : '')
+                . ($known['subtitle'] !== '' ? "Subtitle: {$known['subtitle']}\n" : '')
+                . ($known['author'] !== '' ? "Author: {$known['author']}\n" : '')
+                . "Write the title and the author's name in {$language} (the usual translation or transliteration). "
+                . ($known['subtitle'] !== '' ? 'The first line is the main title only, without the subtitle. ' : '')
+                . "Keep the required format: title on the first line, author on the second, then the summary.";
+        }
+
         try {
             Log::info('Calling AI API for book info extraction');
-            $response = $this->callAiModel($extractionPrompt);
+            // معلومات مترجمة جاهزة بالتنسيق نفسه (عنوان، مؤلف، ملخص): لا حاجة لطلب ثانٍ
+            $response = $this->preformattedInfo
+                ? ['success' => true, 'text' => $processedText]
+                : $this->callAiModel($extractionPrompt);
             
             if ($response['success']) {
                 $extractedText = $response['text'];
@@ -886,20 +1168,25 @@ class AiProcessorService
                     'response_sample' => substr($extractedText, 0, 200)
                 ]);
                 
-                $lines = explode("\n", $extractedText);
-                
+                // أسطر غير فارغة، بلا تنسيق Markdown ولا تسميات مثل "العنوان:" / "Author:"
+                $lines = array_values(array_filter(array_map(
+                    fn ($l) => trim(preg_replace('/^\s*(?:#{1,6}\s*|\*\*|__)?\s*(?:العنوان|عنوان الكتاب|المؤلف|اسم المؤلف|الملخص|Title|Author|Summary)\s*[:：]\s*/iu', '', str_replace(['**', '__'], '', $l))),
+                    explode("\n", $extractedText)
+                ), fn ($l) => $l !== ''));
+
                 $title = '';
                 $author = '';
                 $summary = '';
-                
+
                 // New format: title on first line, author on second line, summary on third line onwards
-                if (count($lines) >= 3) {
+                // (سطران فقط = عنوان ومؤلف بلا ملخص)
+                if (count($lines) >= 2) {
                     // First line is title
                     $title = trim($lines[0]);
                     if (!empty($title)) {
                         Log::info('Extracted title from first line', ['title' => $title]);
                     }
-                    
+
                     // Second line is author
                     $author = trim($lines[1]);
                     if (!empty($author)) {
@@ -942,8 +1229,9 @@ class AiProcessorService
                     }
                 }
                 
-                // If AI extraction failed, try manual extraction
-                if (empty($title) && empty($author)) {
+                // If AI extraction failed, try manual extraction — فقط إن لم نعرف شيئًا عن الكتاب؛
+                // فالتخمين من نص فصل أسوأ من العنوان والمؤلف المعروفين
+                if (empty($title) && empty($author) && $known['title'] === '' && $known['author'] === '') {
                     Log::info('AI extraction failed, trying manual extraction');
                     $this->manualExtractBookInfo($processedText, $title, $author, $summary);
                 }
@@ -961,9 +1249,25 @@ class AiProcessorService
             $this->manualExtractBookInfo($processedText, $title, $author, $summary);
         }
         
+        // العنوان والمؤلف الموجودان بهذه اللغة يبقيان كما هما (قد يكون المدير عدّلهما يدويًا وفصل
+        // العنوان الفرعي)؛ الاستخراج يملؤهما فقط حين لا يوجدان. و"غير محدد" لا يحل محل قيمة معروفة.
+        if ($known['current_title'] !== '') {
+            $title = $known['current_title'];
+        } elseif ($this->isPlaceholder($title)) {
+            $title = $known['title'];
+        }
+        if ($known['current_author'] !== '') {
+            $author = $known['current_author'];
+        } elseif ($this->isPlaceholder($author)) {
+            $author = $known['author'];
+        }
+        if (trim((string) $summary) === '' && $known['current_summary'] !== '') {
+            $summary = $known['current_summary'];
+        }
+
         // Clean and truncate fields to fit database constraints
-        $title = !empty($title) ? $this->cleanText(substr($title, 0, 1000)) : '';
-        $author = !empty($author) ? $this->cleanText(substr($author, 0, 1000)) : '';
+        $title = !empty($title) ? $this->cleanText(mb_substr($title, 0, 500)) : '';
+        $author = !empty($author) ? $this->cleanText(mb_substr($author, 0, 500)) : '';
         $summary = !empty($summary) ? $this->cleanText($summary) : ''; // إزالة قطع النص - تنظيف النص فقط دون قطعه
         
         // تنظيف الملخص من عبارات الانقطاع
@@ -1037,6 +1341,59 @@ class AiProcessorService
         Log::info('=== EXTRACT BOOK INFO COMPLETED ===');
     }
     
+    /**
+     * معلومات الكتاب المعروفة: بلغة الطلب (current_*) إن وُجدت وكانت حقيقية،
+     * وأفضل عنوان ومؤلف معروفين بأي لغة، بدءًا بلغة الكتاب الأصلية (title / author)
+     */
+    private function knownBookInfo($bookId, string $language): array
+    {
+        $known = ['title' => '', 'subtitle' => '', 'author' => '', 'current_title' => '', 'current_author' => '', 'current_summary' => ''];
+        $book = Book::with('bookInfos')->find($bookId);
+        if (! $book) {
+            return $known;
+        }
+
+        $own = app(\App\Services\BookSiteService::class)->normalizeLanguage($book->book_language);
+        $infos = $book->bookInfos->sortBy(fn ($i) => $i->language === $own ? 0 : 1);
+
+        foreach ($infos as $info) {
+            if ($known['title'] === '' && ! $this->isPlaceholder($info->title)) {
+                $known['title'] = trim($info->title);
+                $known['subtitle'] = trim((string) $info->subtitle);
+            }
+            if ($known['author'] === '' && ! $this->isPlaceholder($info->author)) {
+                $known['author'] = trim($info->author);
+            }
+        }
+
+        if ($current = $book->bookInfos->firstWhere('language', $language)) {
+            // عنوان بأبجدية أخرى (عنوان إنجليزي في السجل العربي) ليس عنوانًا بهذه اللغة: يُترجم
+            $detector = app(\App\Services\LanguageDetector::class);
+            $known['current_title'] = $this->isPlaceholder($current->title) || ! $detector->matchesScript((string) $current->title, $language)
+                ? '' : trim($current->title);
+            $known['current_author'] = $this->isPlaceholder($current->author) ? '' : trim($current->author);
+            $known['current_summary'] = trim((string) $current->book_summary);
+        }
+
+        return $known;
+    }
+
+    /** قيمة فارغة أو بديل "غير معروف" يكتبه النموذج حين لا يجد المعلومة */
+    private function isPlaceholder(?string $value): bool
+    {
+        $v = mb_strtolower(trim((string) $value, " \t\n\r\0\x0B.[]()\"'«»"));
+
+        // عناوين آلية من أسماء الملفات ليست عناوين: "Merged files 0001 untitled"، "0003_2"، "book8451_2025…"
+        if (preg_match('/^(?:merged[ _]files\b|untitled\b|كتاب بدون عنوان$|book\d+[ _]\d{6,}|0\d{3}(?:[\s_]|$))/u', $v)) {
+            return true;
+        }
+
+        return $v === '' || (bool) preg_match(
+            '/^(?:(?:عنوان|مؤلف|اسم المؤلف)\s+)?(?:غير\s+(?:محدد|معروف|متوفر|مذكور)|مجهول)$|^(?:undefined|unknown|not\s+(?:specified|available|mentioned|found)|n\/?a|none)(?:\s+(?:title|author))?$/u',
+            $v
+        );
+    }
+
     /**
      * Manual extraction as fallback
      */
@@ -1171,6 +1528,9 @@ class AiProcessorService
                 case 'extract_info':
                     $validProcessingTypes[] = 'extract_book_info';
                     break;
+                default:
+                    // العمود صار نصًا: blog_article و x_thread وغيرها تُسجل بأسمائها
+                    $validProcessingTypes[] = $option;
             }
         }
         
@@ -1200,7 +1560,11 @@ class AiProcessorService
             'translate' => __('Text Translation'),
             'enhance' => __('Text Enhancement'),
             'improve_format' => __('Bullet Points Summary'),
-            'blog_article' => __('Professional Blog Article')
+            'blog_article' => __('Professional Blog Article'),
+            'x_thread' => __('X thread (marketing)'),
+            'reading_guide' => __('Reading guide and discussion questions'),
+            'audience' => __('Who is this book for?'),
+            'glossary' => __('Glossary'),
         ];
     }
     
@@ -1228,7 +1592,7 @@ class AiProcessorService
             ]);
             
             // Create processed_texts directory if it doesn't exist
-            $processedTextsPath = storage_path('app/public/processed_texts');
+            $processedTextsPath = storage_path('app/private/books/processed_texts');
             if (!file_exists($processedTextsPath)) {
                 mkdir($processedTextsPath, 0755, true);
                 Log::info('Created processed_texts directory', ['path' => $processedTextsPath]);
@@ -1306,7 +1670,7 @@ class AiProcessorService
             
             $fileSize = strlen($processedText);
             $relativePath = $bookIdentify . '/' . $fileName;
-            $fileUrl = url('storage/processed_texts/' . $relativePath);
+            $fileUrl = route('book-files.show', 'processed_texts/' . $relativePath);
             
             \App\Models\FileManager::create([
                 'name' => $fileName,
@@ -1379,8 +1743,12 @@ class AiProcessorService
                     'original_file' => $originalFile
                 ]);
                 
-                // استخراج عنوان من اسم الملف
+                // عنوان مؤقت من اسم الملف، إلا أسماء الدمج والملفات المرقّمة فلا تعني شيئًا
+                // ("Merged files 0001 untitled"): عنوان فارغ مؤقت يملؤه استخراج المعلومات
                 $title = $this->extractTitleFromFileName($originalFile);
+                if ($this->isPlaceholder($title)) {
+                    $title = 'كتاب بدون عنوان';
+                }
                 
                 // إنشاء سجل في books_info
                 $bookInfo = \App\Models\BookInfo::updateOrCreate(

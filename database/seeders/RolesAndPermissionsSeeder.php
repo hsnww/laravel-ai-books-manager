@@ -24,6 +24,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'books.create',
             'books.edit',
             'books.delete',
+            // رفع الكتب وأدواتها (الملفات، المعالجة الذكية، الأغلفة): لا تُمنح إلا للإدارة أو بقرار صريح
+            'books.manage',
             
             // إدارة الملفات
             'files.view',
@@ -60,14 +62,14 @@ class RolesAndPermissionsSeeder extends Seeder
         ];
 
         foreach ($permissions as $permission) {
-            Permission::create(['name' => $permission, 'guard_name' => 'web']);
+            Permission::findOrCreate($permission, 'web'); // آمن عند إعادة التشغيل (بعض الصلاحيات تنشئها الترحيلات)
         }
 
         // إنشاء الأدوار
         $roles = [
             'super_admin' => $permissions, // جميع الصلاحيات
             'admin' => [
-                'books.view', 'books.create', 'books.edit', 'books.delete',
+                'books.view', 'books.create', 'books.edit', 'books.delete', 'books.manage',
                 'files.view', 'files.upload', 'files.edit', 'files.delete', 'files.manage',
                 'ai.process', 'ai.history', 'ai.results',
                 'users.view', 'users.create', 'users.edit',
@@ -89,7 +91,7 @@ class RolesAndPermissionsSeeder extends Seeder
         ];
 
         foreach ($roles as $roleName => $rolePermissions) {
-            $role = Role::create(['name' => $roleName, 'guard_name' => 'web']);
+            $role = Role::findOrCreate($roleName, 'web');
             $role->givePermissionTo($rolePermissions);
         }
 

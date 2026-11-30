@@ -37,6 +37,28 @@ services:
       mysql:
         condition: service_healthy
 
+  # عمّال المعالجة الدفعية بالذكاء الاصطناعي (طابور "ai"): نسختان = طلبان متزامنان على الأكثر،
+  # فلا نتجاوز حدود المزوّد، ولا تتعطل قراءة أجزاء PDF في الطابور الافتراضي
+  queue-ai:
+    image: ai-books-manager:latest
+    env_file: .env
+    environment: *app-env
+    command: ["php", "/var/www/html/artisan", "queue:work", "--queue=ai", "--tries=6", "--timeout=900"]
+    deploy:
+      replicas: 2
+    stop_signal: SIGTERM
+    stop_grace_period: 15m
+    healthcheck:
+      test: ["CMD", "healthcheck-queue"]
+      start_period: 10s
+    volumes:
+      - storage-app:/var/www/html/storage/app
+      - ./storage/logs:/var/www/html/storage/logs
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+
   queue:
     image: ai-books-manager:latest
     env_file: .env

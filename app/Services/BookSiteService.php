@@ -6,7 +6,9 @@ use App\Models\BlogArticle;
 use App\Models\Book;
 use App\Models\BookInfo;
 use App\Models\EnhancedText;
+use App\Models\FormattingImprovedText;
 use App\Models\SummarizedText;
+use App\Models\TranslatedText;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -65,6 +67,12 @@ class BookSiteService
         return Str::lower($language);
     }
 
+    /** كل اللغات المعروفة: الاسم ← الاسم بلغته (لاختيار لغة الغلاف وغيره) */
+    public function knownLanguages(): array
+    {
+        return self::NATIVE_NAMES;
+    }
+
     public function nativeName(string $language): string
     {
         return self::NATIVE_NAMES[$language] ?? $language;
@@ -93,9 +101,14 @@ class BookSiteService
      */
     public function languages(Book $book): Collection
     {
-        // كل لغة لها محتوى: نصوص محسّنة أو ملخصات فصول (لغة بملخصات فقط تُقرأ ملخصاتها)
-        $languages = EnhancedText::where('book_id', $book->id)->distinct()->pluck('target_language')
-            ->merge(SummarizedText::where('book_id', $book->id)->distinct()->pluck('target_language'))
+        $visible = $this->textVisible($book);
+
+        // كل لغة لها محتوى منشور: ملخصات أو نقاط فصول، ونص محسّن أو مترجم إن كان النص مرئيًا
+        $languages = SummarizedText::where('book_id', $book->id)->distinct()->pluck('target_language')
+            ->merge(FormattingImprovedText::where('book_id', $book->id)->distinct()->pluck('target_language'))
+            ->when($visible, fn ($c) => $c
+                ->merge(EnhancedText::where('book_id', $book->id)->distinct()->pluck('target_language'))
+                ->merge(TranslatedText::where('book_id', $book->id)->distinct()->pluck('target_language')))
             ->map(fn ($l) => $this->normalizeLanguage($l))
             ->filter()
             ->unique()
@@ -105,11 +118,39 @@ class BookSiteService
         $own = $this->normalizeLanguage($book->book_language);
 
         // كتاب استُخرج نصه ولم يُحسَّن بعد: يُقرأ بلغته الأصلية من النصوص المستخرجة
-        if ($own && ! $languages->contains($own) && $this->extractedFiles($book) !== []) {
+        if ($visible && $own && ! $languages->contains($own) && $this->extractedFiles($book) !== []) {
             $languages->push($own);
         }
 
         return $languages->sortBy(fn ($l) => $l === $own ? 0 : 1)->values();
+    }
+
+    /**
+     * هل يرى المستخدم الحالي النص الكامل لهذا الكتاب؟
+     * للعامة: فقط إن كان ملكًا عامًا أو بإذن. لمن يدير الكتب: دائمًا (بشارة "خاص" في الصفحة).
+     * خريطة الموقع والطلبات بلا مستخدم ترى ما يراه الزائر.
+     */
+    public function textVisible(Book $book): bool
+    {
+        // المحمي: لرافعه والمدير العام فقط
+        return $book->textVisibleTo(auth()->user());
+    }
+
+    /** النص ظاهر للمستخدم الحالي لكنه ليس منشورًا للعامة */
+    public function privateView(Book $book): bool
+    {
+        return ! $book->fullTextPublic() && $this->textVisible($book);
+    }
+
+    /** أفضل صفحة لعنصر من الفهرس: نص الفصل إن كان مرئيًا، وإلا ملخصه، وإلا نقاطه */
+    public function entryUrl(Book $book, string $language, object $chapter): ?string
+    {
+        return match (true) {
+            $chapter->has_text => $this->url($book, $language, 'chapter', $chapter),
+            $chapter->has_summary => $this->url($book, $language, 'summary', $chapter),
+            $chapter->has_key_points => $this->url($book, $language, 'key_point', $chapter),
+            default => null,
+        };
     }
 
     /**
@@ -119,7 +160,7 @@ class BookSiteService
      */
     public function extractedFiles(Book $book): array
     {
-        $files = glob(Storage::disk('public')->path("extracted_texts/{$book->book_identify}/*.txt")) ?: [];
+        $files = glob(Storage::disk('books')->path("extracted_texts/{$book->book_identify}/*.txt")) ?: [];
         sort($files);
 
         return $files;
@@ -133,6 +174,109 @@ class BookSiteService
             ->where('original_file', 'like', 'merged_files_%')
             ->latest('id')
             ->first();
+    }
+
+    /** أهم نقاط الكتاب كاملًا (ملف مدمج)، إن وُجدت بهذه اللغة */
+    public function bookKeyPoints(Book $book, string $language): ?FormattingImprovedText
+    {
+        return FormattingImprovedText::where('book_id', $book->id)
+            ->where('target_language', $language)
+            ->where('original_file', 'like', 'merged_files_%')
+            ->latest('id')
+            ->first();
+    }
+
+    // ---------------------------------------------------------------------
+    // الروابط
+    // ---------------------------------------------------------------------
+
+    /** يجد الكتاب بالـ slug أو بالمعرّف الداخلي (الروابط القديمة) */
+    public function findBook(string $key): ?Book
+    {
+        $book = Book::with('bookInfos')
+            ->where(fn ($q) => $q->where('slug', $key)->orWhere('book_identify', $key))
+            ->first();
+
+        // الكتاب المخفي غير موجود للزوار (404)، ويراه المدير
+        return $book?->visibleToViewer() ? $book : null;
+    }
+
+    /**
+     * يعطي الكتاب slug مقروءًا من عنوانه (مرة واحدة، ثم يبقى ثابتًا حتى لا تنكسر الروابط).
+     * يُعدَّل يدويًا من لوحة الإدارة إن لزم.
+     */
+    public function ensureSlug(Book $book): string
+    {
+        if ($book->slug) {
+            return $book->slug;
+        }
+
+        $title = $this->info($book, $this->normalizeLanguage($book->book_language))?->title;
+        $base = $this->slugify($title, 60) ?: $book->book_identify;
+        $slug = $base;
+
+        $taken = fn (string $s) => Book::where('id', '!=', $book->id)
+            ->where(fn ($q) => $q->where('slug', $s)->orWhere('book_identify', $s))
+            ->exists();
+
+        for ($i = 2; $taken($slug); $i++) {
+            $slug = "{$base}-{$i}";
+        }
+
+        // دون لمس updated_at: تعيين الرابط ليس تعديلًا على محتوى الكتاب
+        DB::table('books')->where('id', $book->id)->update(['slug' => $slug]);
+        $book->slug = $slug;
+
+        return $slug;
+    }
+
+    /**
+     * جزء رابط مقروء يحافظ على الحروف العربية وغيرها: "باب الأسد والثور" ← "باب-الأسد-والثور".
+     * يحذف التشكيل والتطويل وعلامات الترقيم.
+     */
+    public function slugify(?string $text, int $max = 70): string
+    {
+        $text = mb_strtolower(trim((string) $text));
+        $text = preg_replace('/[\x{0610}-\x{061A}\x{064B}-\x{065F}\x{0670}\x{06D6}-\x{06ED}\x{0640}]/u', '', $text);
+        $text = trim(preg_replace('/[^\p{L}\p{N}]+/u', '-', $text), '-');
+
+        if (mb_strlen($text) > $max) {
+            $cut = mb_substr($text, 0, $max);
+            $text = rtrim(preg_replace('/-[^-]*$/u', '', $cut) ?: $cut, '-');
+        }
+
+        return $text;
+    }
+
+    /**
+     * رابط أي صفحة من موقع الكتاب. مصدر واحد للروابط تستخدمه الصفحات وخريطة الموقع.
+     *
+     * @param  string  $page  book|chapter|summaries|summary|key_points|key_point|articles|article
+     * @param  object|null  $item  الفصل (number, title) أو المقال (id, title)
+     */
+    public function url(Book $book, string $language, string $page, ?object $item = null): string
+    {
+        $base = [$book->siteKey(), $this->slug($language)];
+        $slug = $item ? ($this->slugify($item->title) ?: null) : null;
+
+        return match ($page) {
+            'book' => route('books.site.home', $base),
+            'chapter' => route('books.site.chapter', [...$base, $item->number, $slug]),
+            'summaries' => route('books.site.summary', $base),
+            'summary' => route('books.site.summary.item', [...$base, $item->number, $slug]),
+            'key_points' => route('books.site.key-points', $base),
+            'key_point' => route('books.site.key-points.item', [...$base, $item->number, $slug]),
+            'articles' => route('books.site.articles', $base),
+            'reading_guide' => route('books.site.reading-guide', $base),
+            'glossary' => route('books.site.glossary', $base),
+            'article' => route('books.site.article', [...$base, $item->id, $slug]),
+        };
+    }
+
+    /** رمز اللغة لـ hreflang و lang: "Arabic" ← "ar" */
+    public function code(string $language): string
+    {
+        return array_search($language, self::LANGUAGE_CODES, true) ?: Str::lower(Str::substr($language, 0, 2));
     }
 
     /** يحوّل slug من الرابط إلى لغة متاحة، أو null */
@@ -162,63 +306,128 @@ class BookSiteService
      */
     public function chapters(Book $book, string $language): Collection
     {
-        $key = $book->id . '|' . $language;
+        return $this->build($book, $language, true);
+    }
+
+    /**
+     * مثل chapters() لكن بلا نصوص (أرقام وعناوين وما يتوفر لكل فصل فقط): خفيف لروابط اللغات وخريطة الموقع.
+     *
+     * @return Collection<int, object>
+     */
+    public function outline(Book $book, string $language): Collection
+    {
+        if (isset($this->chapterCache[$book->id . '|' . $language . '|1'])) {
+            return $this->chapterCache[$book->id . '|' . $language . '|1'];
+        }
+
+        return $this->build($book, $language, false);
+    }
+
+    private function build(Book $book, string $language, bool $withText): Collection
+    {
+        $visible = $this->textVisible($book);
+        $key = $book->id . '|' . $language . '|' . (int) $withText . '|' . (int) $visible;
 
         if (isset($this->chapterCache[$key])) {
             return $this->chapterCache[$key];
         }
 
-        $summaries = SummarizedText::where('book_id', $book->id)
+        $columns = fn (string $body) => $withText
+            ? ['id', 'original_file', 'title', $body, 'updated_at']
+            : ['id', 'original_file', 'title', 'updated_at'];
+
+        $latest = fn (string $model, string $body, bool $skipMerged = false) => $model::where('book_id', $book->id)
             ->where('target_language', $language)
+            ->when($skipMerged, fn ($q) => $q->where('original_file', 'not like', 'merged_files_%'))
             ->orderByDesc('id')
-            ->get(['id', 'original_file', 'title', 'summarized_text'])
+            ->get($columns($body))
             ->unique('original_file')
             ->keyBy('original_file');
 
+        $summaries = $latest(SummarizedText::class, 'summarized_text');
+        // "ملخص على شكل نقاط" (improve_format)
+        $keyPoints = $latest(FormattingImprovedText::class, 'improved_text');
+
         $own = $this->normalizeLanguage($book->book_language);
 
-        $sources = EnhancedText::where('book_id', $book->id)
-            ->where('target_language', $language)
-            ->orderByDesc('id')
-            ->get(['id', 'original_file', 'title', 'enhanced_text', 'updated_at'])
-            ->unique('original_file')
-            ->map(fn (EnhancedText $t) => (object) [
-                'file' => $t->original_file, 'title' => $t->title, 'body' => $t->enhanced_text, 'updated_at' => $t->updated_at,
-            ]);
+        // نص الفصل: المحسّن أولًا، ثم المترجم، ثم المستخرج (بلغة الكتاب الأصلية)
+        $text = fn ($t, string $body) => (object) [
+            'file' => $t->original_file, 'title' => $t->title, 'body' => $withText ? $t->{$body} : null,
+            'has_text' => true, 'updated_at' => $t->updated_at,
+        ];
 
-        // لا نصوص محسّنة بلغة الكتاب الأصلية: نعرض النص المستخرج المعتمد لكل فصل
-        if ($sources->isEmpty() && $language === $own) {
-            $sources = collect($this->extractedFiles($book))->map(fn (string $path) => (object) [
-                'file' => basename($path), 'title' => null, 'body' => file_get_contents($path),
-                'updated_at' => \Illuminate\Support\Carbon::createFromTimestamp(filemtime($path)),
-            ]);
-        }
+        // قائمة الفصول = اتحاد كل ما يخص الكتاب: ملفات الفصول، ونصوص هذه اللغة، وملخصاتها ونقاطها.
+        // (كانت تُبنى من النصوص المترجمة وحدها إن وُجد بعضها، فترجمة 5 فصول كاملة تُخفي ملخصات
+        // الفصول الـ17 الأخرى بالعربية). ولكل فصل نصه إن وُجد: المحسّن، ثم المترجم، ثم الأصلي بلغته.
+        $enhanced = $visible ? $latest(EnhancedText::class, 'enhanced_text') : collect();
+        $translated = $visible ? $latest(TranslatedText::class, 'translated_text', true) : collect();
+        $extracted = collect($this->extractedFiles($book))->keyBy(fn (string $path) => basename($path));
 
-        // لغة أخرى بلا نص كامل لكن لها ملخصات فصول: الفصل = ملخصه (body فارغ)
-        if ($sources->isEmpty()) {
-            $sources = $summaries
-                ->reject(fn ($s) => str_starts_with($s->original_file, 'merged_files_'))
-                ->map(fn ($s) => (object) ['file' => $s->original_file, 'title' => null, 'body' => null, 'updated_at' => null])
-                ->values();
+        $sources = $extracted->keys()
+            ->merge($enhanced->keys())->merge($translated->keys())
+            ->merge($summaries->keys())->merge($keyPoints->keys())
+            ->reject(fn ($file) => str_starts_with((string) $file, 'merged_files_'))
+            ->unique()
+            ->map(function (string $file) use ($enhanced, $translated, $extracted, $text, $visible, $language, $own, $withText) {
+                if ($t = $enhanced->get($file)) {
+                    return $text($t, 'enhanced_text');
+                }
+                if ($t = $translated->get($file)) {
+                    return $text($t, 'translated_text');
+                }
+                // نص غير منشور (كتاب محمي): لا يُقرأ الأصل أصلًا
+                if ($visible && $language === $own && ($path = $extracted->get($file))) {
+                    return (object) [
+                        'file' => $file, 'title' => null, 'body' => $withText ? file_get_contents($path) : null,
+                        'has_text' => true,
+                        'updated_at' => \Illuminate\Support\Carbon::createFromTimestamp(filemtime($path)),
+                    ];
+                }
+
+                // فصل بلا نص بهذه اللغة: يظهر إن كان له ملخص أو نقاط (التصفية في الأسفل)
+                return (object) ['file' => $file, 'title' => null, 'body' => null, 'has_text' => false, 'updated_at' => null];
+            })
+            ->values();
+
+        // فصول مخفية في كتاب منشور (مقدمة محقق حديث مثلًا): بلا نص لمن لا يدير الكتب
+        if ($visible && ! auth()->user()?->canManageBooks() && $book->hidden_chapters) {
+            $sources = $sources->map(function (object $s) use ($book) {
+                if ($book->isChapterHidden($this->chapterNumber($s->file) ?? 0)) {
+                    $s->has_text = false;
+                    $s->body = null;
+                }
+
+                return $s;
+            });
         }
 
         $chapters = $sources
             ->sortBy('file')
             ->values()
-            ->map(function (object $text, int $index) use ($summaries, $language, $own) {
-                $summary = $summaries->get($text->file);
+            ->map(function (object $source, int $index) use ($summaries, $keyPoints, $language, $own, $withText) {
+                $summary = $summaries->get($source->file);
+                $points = $keyPoints->get($source->file);
 
                 return (object) [
-                    'number' => $this->chapterNumber($text->file) ?? $index + 1,
-                    'file' => $text->file,
-                    'title' => $this->chapterTitle($text->title, $summary?->title, $text->file, $language === $own),
-                    'body' => $text->body,
-                    'summary' => $summary?->summarized_text,
-                    // فصل بملخص فقط: وقت القراءة من الملخص
-                    'words' => $this->wordCount($text->body ?? $summary?->summarized_text, $language),
-                    'updated_at' => $text->updated_at,
+                    'number' => $this->chapterNumber($source->file) ?? $index + 1,
+                    'file' => $source->file,
+                    'title' => $this->chapterTitle($source->title, $summary?->title ?: $points?->title, $source->file, $language === $own),
+                    'has_text' => $source->has_text,
+                    'body' => $source->body,
+                    'has_summary' => $summary !== null,
+                    'summary' => $withText ? $summary?->summarized_text : null,
+                    'has_key_points' => $points !== null,
+                    'key_points' => $withText ? $points?->improved_text : null,
+                    // فصل بلا نص: وقت القراءة من الملخص أو النقاط
+                    'words' => $withText ? $this->wordCount($source->body ?? $summary?->summarized_text ?? $points?->improved_text, $language) : 0,
+                    'updated_at' => $source->updated_at,
+                    'summary_updated_at' => $summary?->updated_at,
+                    'key_points_updated_at' => $points?->updated_at,
                 ];
-            });
+            })
+            // فصل بلا شيء منشور (نص مخفي ولا ملخص) لا يظهر في الفهرس
+            ->filter(fn ($c) => $c->has_text || $c->has_summary || $c->has_key_points)
+            ->values();
 
         return $this->chapterCache[$key] = $chapters;
     }
@@ -243,13 +452,30 @@ class BookSiteService
             ?? $infos->first();
     }
 
+    /**
+     * دليل القراءة / لمن هذا الكتاب / المصطلحات بلغة معينة: ما كُتب عن الكتاب كله أولًا، ثم الفصول بترتيبها.
+     *
+     * @return Collection<int, \App\Models\BookExtra>
+     */
+    public function extras(Book $book, string $language, string $type): Collection
+    {
+        return \App\Models\BookExtra::where('book_id', $book->id)
+            ->where('type', $type)
+            ->whereIn('language', array_unique([$language, Str::lower($language)]))
+            ->get()
+            ->sortBy(fn ($e) => [$e->isWholeBook() ? 0 : 1, $e->original_file])
+            ->values();
+    }
+
     /** @return Collection<int, BlogArticle> */
     public function articles(Book $book, string $language): Collection
     {
+        // عناوين المقالات المولّدة قد تبدأ بعلامات Markdown ("### مقدمة: ...")
         return BlogArticle::where('book_id', $book->id)
             ->where('target_language', $language)
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->each(fn (BlogArticle $a) => $a->title = $this->cleanTitle($a->title));
     }
 
     public function stats(Book $book, string $language): array
@@ -260,7 +486,8 @@ class BookSiteService
         return [
             'chapters' => $chapters->count(),
             'languages' => $this->languages($book)->count(),
-            'summaries' => $chapters->whereNotNull('summary')->count(),
+            'summaries' => $chapters->where('has_summary', true)->count(),
+            'key_points' => $chapters->where('has_key_points', true)->count(),
             'articles' => BlogArticle::where('book_id', $book->id)->where('target_language', $language)->count(),
             'words' => $words,
             'minutes' => $this->readingMinutes($chapters, $language),
@@ -289,14 +516,22 @@ class BookSiteService
         $articles = BlogArticle::whereIn('book_id', $ids)
             ->select('book_id', DB::raw('COUNT(*) AS n'))->groupBy('book_id')->pluck('n', 'book_id');
 
-        return $books->map(function (Book $book) use ($enhanced, $summaries, $articles, $preferred) {
+        // الأغلفة دفعة واحدة: بلغة الواجهة، ثم بلغة الكتاب، ثم أي غلاف
+        $covers = \App\Models\BookCover::whereIn('book_id', $ids)->get()->groupBy('book_id');
+
+        // التصنيفات، وما ثبّته المستخدم الحالي من هذه الكتب
+        $books->each(fn (Book $b) => $b->relationLoaded('categories') || $b->load('categories'));
+        $pinnedIds = auth()->id()
+            ? DB::table('book_pins')->where('user_id', auth()->id())->whereIn('book_id', $ids)->pluck('book_id')->flip()
+            : collect();
+
+        return $books->map(function (Book $book) use ($enhanced, $summaries, $articles, $preferred, $covers, $pinnedIds) {
+            $book->setRelation('covers', $covers->get($book->id, collect()));
             $info = $this->info($book, $preferred);
             // اللغات والفصول بنفس منطق موقع الكتاب: نص محسّن، أو نص مستخرج بلغته الأصلية، أو ملخصات
             $languages = $this->languages($book);
-            $chapters = (int) ($enhanced[$book->id]->chapters ?? 0);
-            if ($chapters === 0 && $languages->isNotEmpty()) {
-                $chapters = $this->chapters($book, $languages->first())->count();
-            }
+            // العدّ من الفهرس المرئي (لا من النصوص المخزنة) حتى لا يُحسب نص غير منشور
+            $chapters = $languages->isNotEmpty() ? $this->outline($book, $languages->first())->count() : 0;
             $enhanced[$book->id] = (object) ['chapters' => $chapters, 'languages' => $languages->count()];
             $language = $this->normalizeLanguage($info?->language) ?? $this->normalizeLanguage($book->book_language) ?? 'English';
 
@@ -310,6 +545,9 @@ class BookSiteService
                 'summaries' => (int) ($summaries[$book->id] ?? 0),
                 'articles' => (int) ($articles[$book->id] ?? 0),
                 'ready' => $chapters > 0,
+                'cover' => $book->coverFor($preferred, $this->normalizeLanguage($book->book_language)),
+                'categories' => $book->categories,
+                'pinned' => $pinnedIds->has($book->id),
             ];
         });
     }
@@ -369,22 +607,43 @@ class BookSiteService
         $title = $this->cleanTitle($title);
         $summaryTitle = $this->cleanTitle($summaryTitle);
 
-        $isGeneric = fn (string $t) => $t === '' || in_array(Str::lower($t), self::GENERIC_TITLES, true);
+        $isGeneric = fn (string $t) => $this->isGenericTitle($t);
+        $fromFile = $this->titleFromFile($file);
+        // اسم ملف بلا عنوان (untitled، part): يأتي بعد عنوان الملخص لا قبله
+        $fileUsable = ! $isGeneric($fromFile) && ! preg_match('/^(untitled|part|merged files.*)$/iu', $fromFile);
 
         if (! $isGeneric($title)) {
             return $title;
         }
 
         // في لغة الكتاب الأصلية اسم الملف هو عنوان الفصل كما كتبه المؤلف
-        if ($isOriginalLanguage) {
-            return $this->titleFromFile($file);
+        if ($isOriginalLanguage && $fileUsable) {
+            return $fromFile;
+        }
+        if (! $isGeneric($summaryTitle)) {
+            return $summaryTitle;
+        }
+        if ($fileUsable) {
+            return $fromFile;
         }
 
-        return $isGeneric($summaryTitle) ? $this->titleFromFile($file) : $summaryTitle;
+        $number = $this->chapterNumber($file);
+
+        return $number !== null ? __('Chapter :n', ['n' => $number]) : $fromFile;
+    }
+
+    /** عنوان فارغ، أو رموز وعلامات فقط ("***"، "—")، أو اسم عام ("نص معالج") */
+    public function isGenericTitle(?string $title): bool
+    {
+        $title = trim((string) $title);
+
+        return $title === ''
+            || preg_match('/^[\p{P}\p{S}\s]+$/u', $title)
+            || in_array(Str::lower($title), self::GENERIC_TITLES, true);
     }
 
     /** يزيل بقايا Markdown من العناوين المولّدة: "## عنوان" و"**عنوان**" و"[عنوان]" */
-    private function cleanTitle(?string $title): string
+    public function cleanTitle(?string $title): string
     {
         $title = trim((string) $title);
         $title = preg_replace('/^#{1,6}\s*/u', '', $title);

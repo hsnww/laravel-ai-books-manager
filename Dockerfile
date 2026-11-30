@@ -33,6 +33,14 @@ RUN apt-get update \
         tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 
+# أغلفة الكتب: تحويل SVG إلى PNG (librsvg يشكّل العربية ويرتّب الاتجاه عبر Pango/HarfBuzz)
+# وخطوط لكل اللغات: Amiri ونوتو (عربي/لاتيني/سيريلي/هندي...) ونوتو CJK (صيني/ياباني/كوري)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        librsvg2-bin fontconfig fonts-hosny-amiri fonts-noto-core fonts-noto-cjk \
+    && fc-cache -f \
+    && rm -rf /var/lib/apt/lists/*
+
 # نماذج Tesseract الأدق (tessdata_best) للقارئ المجاني: أدق بوضوح من نماذج الحزمة السريعة
 ADD --chmod=644 https://github.com/tesseract-ocr/tessdata_best/raw/main/ara.traineddata /usr/share/tesseract-ocr/best/ara.traineddata
 ADD --chmod=644 https://github.com/tesseract-ocr/tessdata_best/raw/main/eng.traineddata /usr/share/tesseract-ocr/best/eng.traineddata
