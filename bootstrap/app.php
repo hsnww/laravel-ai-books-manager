@@ -11,6 +11,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // الإنتاج: Nginx على الخادم (Forge) يستقبل HTTPS ويمرر إلى الحاوية؛ نثق بترويساته
+        // (X-Forwarded-Proto/For) فتُولَّد الروابط https ويُعرف عنوان الزائر الحقيقي.
+        // آمن هنا لأن منفذ الحاوية مربوط بـ 127.0.0.1 فلا يصلها أحد إلا عبر Nginx نفسه.
+        $middleware->trustProxies(at: '*');
+
         $middleware->web(append: [
             \App\Http\Middleware\SetLocale::class,
         ]);

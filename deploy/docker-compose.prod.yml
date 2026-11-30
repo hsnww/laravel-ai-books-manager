@@ -1,0 +1,78 @@
+# الإنتاج على خادم صغير يديره Forge (zajwal-hex: نواة واحدة و2GB مشتركة مع موقع آخر):
+#  - لا MySQL في Docker: قاعدة البيانات على MySQL الخادم (أنشئها من Forge ← Database)،
+#    والحاوية تصلها عبر host.docker.internal.
+#  - عدد العمّال من .env (QUEUE_WORKERS و QUEUE_AI_WORKERS)، وحدود ذاكرة تحمي الموقع الآخر.
+#  - الصورة تُبنى على جهاز التطوير وتُنقل (deploy/deploy.sh)، فلا بناء ثقيل على الخادم.
+#  - Nginx التابع لـ Forge يستقبل الزوار (HTTPS) ويمرر إلى 127.0.0.1:8100 (deploy/nginx-proxy.conf).
+#
+# على الخادم (المجلد ~/nibrasbooks فيه هذا الملف و.env):
+#   docker compose -f docker-compose.prod.yml up -d
+
+name: nibras
+
+x-app-env: &app-env
+  APP_ENV: production
+  APP_DEBUG: "false"
+  LOG_CHANNEL: stderr          # docker compose logs (مع حد للحجم في daemon.json)
+  DB_CONNECTION: mysql
+  DB_HOST: host.docker.internal
+  DB_PORT: 3306
+  QUEUE_CONNECTION: database
+  DB_QUEUE_RETRY_AFTER: 1900
+  SESSION_DRIVER: database
+  CACHE_STORE: database
+
+x-common: &common
+  image: ai-books-manager:latest
+  env_file: .env              # APP_KEY و APP_URL وبيانات قاعدة البيانات والمفاتيح
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - storage-app:/var/www/html/storage/app
+  restart: unless-stopped
+
+services:
+  app:
+    <<: *common
+    environment:
+      <<: *app-env
+      AUTORUN_ENABLED: "true"   # migrate + storage:link + تخزين الإعدادات مؤقتًا عند الإقلاع
+    ports:
+      - "127.0.0.1:8100:8080"
+    mem_limit: 512m
+
+  queue:
+    <<: *common
+    environment: *app-env
+    command: ["php", "/var/www/html/artisan", "queue:work", "--tries=3", "--timeout=900", "--memory=256"]
+    deploy:
+      replicas: ${QUEUE_WORKERS:-1}
+    stop_signal: SIGTERM
+    stop_grace_period: 30m
+    healthcheck:
+      test: ["CMD", "healthcheck-queue"]
+      start_period: 10s
+    # قراءة PDF بـ Tesseract تحتاج ذاكرة أكثر من غيرها
+    mem_limit: 768m
+    depends_on:
+      app:
+        condition: service_healthy
+
+  queue-ai:
+    <<: *common
+    environment: *app-env
+    command: ["php", "/var/www/html/artisan", "queue:work", "--queue=ai", "--tries=6", "--timeout=900", "--memory=192"]
+    deploy:
+      replicas: ${QUEUE_AI_WORKERS:-1}
+    stop_signal: SIGTERM
+    stop_grace_period: 15m
+    healthcheck:
+      test: ["CMD", "healthcheck-queue"]
+      start_period: 10s
+    mem_limit: 384m
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  storage-app:
