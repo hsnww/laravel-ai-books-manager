@@ -185,7 +185,9 @@
             cfg,
             types: ['summarize', 'extract_info', 'reading_guide', 'audience'],
             primary: cfg.primary,
-            languages: [],
+            // اللغات الثماني المقترحة محددة افتراضيًا (عدا اللغة الأساسية)
+            languages: ['Arabic', 'English', 'French', 'Spanish', 'Turkish', 'Urdu', 'Indonesian', 'Russian']
+                .filter(l => l !== cfg.primary && l in cfg.languages),
             allChapters: true,
             files: cfg.chapters.map(c => c.file),
             skip: true,
