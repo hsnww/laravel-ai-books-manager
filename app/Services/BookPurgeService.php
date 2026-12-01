@@ -121,13 +121,13 @@ class BookPurgeService
         $disk->delete($this->uploads($id));
     }
 
-    /** الملف المرفوع الأصلي: uploads/{id}.pdf|txt|docx */
+    /** الملف المرفوع الأصلي: uploads/{id}.pdf|txt|docx|epub */
     private function uploads(string $id): array
     {
         $disk = Storage::disk('books');
 
         return array_values(array_filter(
-            array_map(fn ($ext) => "uploads/{$id}.{$ext}", ['pdf', 'txt', 'docx']),
+            array_map(fn ($ext) => "uploads/{$id}.{$ext}", ['pdf', 'txt', 'docx', 'epub']),
             fn ($p) => $disk->exists($p)
         ));
     }

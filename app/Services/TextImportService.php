@@ -10,13 +10,37 @@ use RuntimeException;
 use ZipArchive;
 
 /**
- * استيراد كتاب نصي (txt أو docx) بدل PDF:
+ * استيراد كتاب نصي (txt أو docx أو epub) بدل PDF:
  * يقرأ الملف فقرات، ويقترح بدايات الفصول من العناوين، ثم يكتب ملفات الفصول
  * في extracted_texts/{book}/ حيث يعمل عليها المعالج الذكي كما يعمل على نصوص PDF.
  */
 class TextImportService
 {
-    public const EXTENSIONS = ['txt', 'docx'];
+    public const EXTENSIONS = ['txt', 'docx', 'epub'];
+
+    /** عناصر HTML الكتلية: كل واحد منها فقرة مستقلة في EPUB */
+    private const EPUB_BLOCKS = [
+        'p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquote', 'pre', 'section', 'article',
+        'aside', 'header', 'footer', 'main', 'ul', 'ol', 'dl', 'dt', 'dd', 'table', 'tr', 'td', 'th',
+        'figure', 'figcaption', 'hr', 'body', 'center',
+    ];
+
+    /** سطور تضيفها أدوات التحويل الآلي (أرشيف الإنترنت) وليست من الكتاب */
+    private const EPUB_BOILERPLATE = [
+        '/^The text on this page is estimated to be only [\d.]+% accurate$/i',
+    ];
+
+    /** صفحة تنبيه كاملة من أداة التحويل: يُحذف الملف الداخلي كله إن وُجدت فيه */
+    private const EPUB_NOTICE = [
+        '/This book was produced in EPUB format by the Internet Archive/i',
+        '/^Created with hocr-to-epub/i',
+    ];
+
+    /** خوارزميات "تشويش الخطوط" في encryption.xml: لا تمنع قراءة النص (بخلاف DRM) */
+    private const EPUB_FONT_OBFUSCATION = [
+        'http://www.idpf.org/2008/embedding',
+        'http://ns.adobe.com/pdf/enc#RC',
+    ];
 
     /** كلمات تبدأ بها عناوين الفصول في الملفات النصية بلا تنسيق */
     private const HEADING_WORDS = [
@@ -43,6 +67,7 @@ class TextImportService
         $paragraphs = match ($ext) {
             'docx' => $this->readDocx($path),
             'txt' => $this->readTxt($path),
+            'epub' => $this->readEpub($path),
             default => throw new RuntimeException(__('Unsupported file type: :ext', ['ext' => $ext])),
         };
 
@@ -307,6 +332,363 @@ class TextImportService
         return $levels;
     }
 
+    /**
+     * EPUB: ملف مضغوط فيه صفحات XHTML مرتبة في "العمود الفقري" (spine) لملف OPF.
+     * تُعلَّم بدايات الفصول من فهرس الكتاب (c)، وبداية كل ملف داخلي (f) حين تكون
+     * الملفات بحجم فصول. أما الكتب المصوّرة آليًا (ملف لكل صفحة) فتُوصل فقراتها
+     * المقطوعة بين الصفحات ولا يُعد كل ملف فصلًا.
+     *
+     * @return array<int, array{t: string, h: ?int, c?: bool, f?: bool}>
+     */
+    private function readEpub(string $path): array
+    {
+        $zip = new ZipArchive();
+        if ($zip->open($path) !== true) {
+            throw new RuntimeException(__('The EPUB file could not be opened.'));
+        }
+
+        try {
+            if ($this->epubEncrypted($zip)) {
+                throw new RuntimeException(__('This EPUB file is DRM-protected, so its text cannot be read. Use a copy without DRM.'));
+            }
+
+            $container = $this->epubXml($zip->getFromName('META-INF/container.xml'));
+            $opfPath = $container
+                ? (new DOMXPath($container))->query('//*[local-name()="rootfile"]/@full-path')->item(0)?->nodeValue
+                : null;
+            $opf = $opfPath ? $this->epubXml($zip->getFromName($opfPath)) : null;
+            if (! $opf) {
+                throw new RuntimeException(__('The EPUB file could not be opened.'));
+            }
+
+            $xp = new DOMXPath($opf);
+            $base = $this->epubDir($opfPath);
+
+            $manifest = [];
+            foreach ($xp->query('//*[local-name()="manifest"]/*[local-name()="item"]') as $item) {
+                $manifest[$item->getAttribute('id')] = [
+                    'href' => $this->epubResolve($base, $item->getAttribute('href')),
+                    'type' => $item->getAttribute('media-type'),
+                    'nav' => in_array('nav', preg_split('/\s+/', $item->getAttribute('properties')), true),
+                ];
+            }
+
+            // الفهرس: nav في EPUB 3، وإلا toc.ncx في EPUB 2
+            $toc = [];
+            $nav = collect($manifest)->first(fn ($m) => $m['nav']);
+            if ($nav) {
+                $toc = $this->epubToc($zip, $nav['href'], false);
+            }
+            if ($toc === []) {
+                $ncxId = $xp->query('//*[local-name()="spine"]/@toc')->item(0)?->nodeValue;
+                $ncx = $manifest[$ncxId] ?? collect($manifest)->first(fn ($m) => $m['type'] === 'application/x-dtbncx+xml');
+                if ($ncx) {
+                    $toc = $this->epubToc($zip, $ncx['href'], true);
+                }
+            }
+
+            $docs = [];
+            foreach ($xp->query('//*[local-name()="spine"]/*[local-name()="itemref"]') as $ref) {
+                $item = $manifest[$ref->getAttribute('idref')] ?? null;
+                if (! $item || $item['nav'] || ! str_contains($item['type'], 'html')) {
+                    continue;
+                }
+                $html = $zip->getFromName($item['href']);
+                if ($html === false) {
+                    continue;
+                }
+
+                $targets = $toc[$item['href']] ?? [];
+                $paragraphs = $this->epubDocument($html, $targets);
+                if ($paragraphs === []) {
+                    continue;
+                }
+                // الفهرس يشير إلى الملف نفسه بلا موضع داخله
+                if (isset($targets[''])) {
+                    $paragraphs[0]['c'] = true;
+                }
+                $docs[] = ['href' => $item['href'], 'p' => $paragraphs];
+            }
+        } finally {
+            $zip->close();
+        }
+
+        return $this->epubJoin($docs);
+    }
+
+    /**
+     * يجمع فقرات الملفات الداخلية. ملفات بحجم صفحة (كتاب مصوّر حُوّل آليًا):
+     * تُحذف أرقام الصفحات المنفردة، وتوصل الفقرة المقطوعة بين صفحتين.
+     *
+     * @param  array<int, array{href: string, p: array<int, array>}>  $docs
+     */
+    private function epubJoin(array $docs): array
+    {
+        if ($docs === []) {
+            return [];
+        }
+
+        $length = fn (array $paragraphs) => array_sum(array_map(fn ($p) => mb_strlen($p['t']), $paragraphs));
+        $lengths = array_map(fn ($d) => $length($d['p']), $docs);
+        sort($lengths);
+        $median = $lengths[intdiv(count($lengths), 2)];
+
+        // ملف لكل صفحة: أسماء مثل page_12.html، أو ملفات كثيرة قصيرة
+        $named = count(array_filter($docs, fn ($d) => preg_match('/(?:^|[\/_\-])(?:page|pg)[_\-]?\d+\.x?html?$/i', $d['href'])));
+        $pages = count($docs) >= 5 && ($median < 3500 || $named >= count($docs) * 0.8);
+
+        $out = [];
+        $previous = 0;
+        foreach ($docs as $doc) {
+            $paragraphs = $doc['p'];
+            if ($pages) {
+                // رقم الصفحة في أعلاها أو أسفلها
+                $isNumber = fn ($p) => $p && preg_match('/^[\d\x{0660}-\x{0669}\s\-–—()]+$/u', $p['t']);
+                if ($isNumber($paragraphs[0] ?? null)) {
+                    array_shift($paragraphs);
+                }
+                if ($isNumber(end($paragraphs) ?: null)) {
+                    array_pop($paragraphs);
+                }
+                if ($paragraphs === []) {
+                    continue;
+                }
+                // رقم الصفحة ملتصق بآخر سطر فيها ("... فلما 3")
+                $end = array_key_last($paragraphs);
+                $paragraphs[$end]['t'] = preg_replace('/(?<=\S)\s+[\d\x{0660}-\x{0669}]{1,4}$/u', '', $paragraphs[$end]['t']);
+
+                // جملة قطعها آخر الصفحة السابقة: يُنقل باقيها إليها (إلى أول نهاية جملة).
+                // الصفحة السابقة ممتلئة فقط: القصيرة (عنوان، حقوق، آخر فصل) انتهى كلامها
+                $last = array_key_last($out);
+                $first = $paragraphs[0];
+                $full = $previous >= $median * 0.6;
+                $previous = $length($paragraphs);
+                if ($full && $last !== null && $out[$last]['h'] === null && $first['h'] === null && empty($first['c'])
+                    && ! preg_match('/[.!?؟:…»"”\)\]]$/u', $out[$last]['t'])) {
+                    if (preg_match('/^.{1,400}?[.!?؟…][»"”\)]?(?=\s)/us', $first['t'], $m)) {
+                        $out[$last]['t'] .= ' ' . $m[0];
+                        $paragraphs[0]['t'] = ltrim(mb_substr($first['t'], mb_strlen($m[0])));
+                        if ($paragraphs[0]['t'] === '') {
+                            array_shift($paragraphs);
+                        }
+                    } elseif (mb_strlen($first['t']) <= 400) {
+                        $out[$last]['t'] .= ' ' . $first['t'];
+                        array_shift($paragraphs);
+                    }
+                }
+            } else {
+                $paragraphs[0]['f'] = true;
+            }
+
+            array_push($out, ...$paragraphs);
+        }
+
+        return $out;
+    }
+
+    /**
+     * فقرات ملف XHTML واحد. $targets: معرّفات (id) يشير إليها الفهرس في هذا الملف،
+     * فتُعلَّم الفقرة التي تبدأ عندها بداية فصل.
+     *
+     * @param  array<string, true>  $targets
+     * @return array<int, array{t: string, h: ?int, c?: bool}>
+     */
+    private function epubDocument(string $html, array $targets): array
+    {
+        $dom = $this->epubXml($html);
+        if (! $dom) {
+            // HTML غير سليم: قارئ HTML المتسامح
+            $dom = new DOMDocument();
+            $previous = libxml_use_internal_errors(true);
+            $dom->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NONET | LIBXML_PARSEHUGE);
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+
+        $body = $dom->getElementsByTagName('body')->item(0);
+        if (! $body) {
+            return [];
+        }
+
+        $out = [];
+        $buffer = '';
+        $level = null;
+        $pending = false;
+
+        $flush = function () use (&$buffer, &$out, &$level, &$pending) {
+            $text = str_replace("\x01", "\n", preg_replace('/[\s\x{00A0}]+/u', ' ', $buffer));
+            $text = trim(preg_replace('/ *\n */', "\n", $text));
+            $buffer = '';
+            if ($text === '') {
+                return;
+            }
+            foreach (self::EPUB_BOILERPLATE as $pattern) {
+                if (preg_match($pattern, $text)) {
+                    return;
+                }
+            }
+            $out[] = ['t' => $text, 'h' => $level !== null && mb_strlen($text) <= 200 ? $level : null] + ($pending ? ['c' => true] : []);
+            $pending = false;
+        };
+
+        $walk = function (\DOMNode $node) use (&$walk, &$flush, &$buffer, &$level, &$pending, $targets) {
+            foreach ($node->childNodes as $child) {
+                if ($child instanceof \DOMText) {
+                    $buffer .= $child->data;
+
+                    continue;
+                }
+                if (! $child instanceof \DOMElement) {
+                    continue;
+                }
+
+                $name = strtolower($child->localName);
+                if (in_array($name, ['script', 'style', 'head', 'svg', 'nav'], true)) {
+                    continue;
+                }
+                if ($name === 'br') {
+                    $buffer .= "\x01";
+
+                    continue;
+                }
+
+                $block = in_array($name, self::EPUB_BLOCKS, true);
+                if ($block) {
+                    $flush();
+                }
+                foreach (['id', 'name'] as $attr) {
+                    if ($child->hasAttribute($attr) && isset($targets[$child->getAttribute($attr)])) {
+                        $pending = true;
+                    }
+                }
+
+                if ($block) {
+                    $saved = $level;
+                    if (preg_match('/^h([1-6])$/', $name, $m)) {
+                        $level = (int) $m[1];
+                    }
+                    $walk($child);
+                    $flush();
+                    $level = $saved;
+                } else {
+                    $walk($child);
+                }
+            }
+        };
+
+        $walk($body);
+        $flush();
+
+        foreach ($out as $p) {
+            foreach (self::EPUB_NOTICE as $pattern) {
+                if (preg_match($pattern, $p['t'])) {
+                    return [];
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * فهرس الكتاب: الملف ← معرّفات المواضع التي تبدأ عندها الفصول ('' = أول الملف).
+     * يُؤخذ المستوى الأعلى من الفهرس (الأبواب)، إلا إن كان فيه أقل من مدخلين.
+     *
+     * @return array<string, array<string, true>>
+     */
+    private function epubToc(ZipArchive $zip, string $href, bool $ncx): array
+    {
+        $dom = $this->epubXml($zip->getFromName($href));
+        if (! $dom) {
+            return [];
+        }
+        $xp = new DOMXPath($dom);
+
+        if ($ncx) {
+            $top = '//*[local-name()="navMap"]/*[local-name()="navPoint"]/*[local-name()="content"]/@src';
+            $all = '//*[local-name()="navPoint"]/*[local-name()="content"]/@src';
+        } else {
+            $navEl = '//*[local-name()="nav"][contains(concat(" ", @*[local-name()="type"], " "), " toc ")]';
+            if (! $xp->query($navEl)->length) {
+                $navEl = '(//*[local-name()="nav"])[1]';
+            }
+            $top = $navEl . '/*[local-name()="ol"]/*[local-name()="li"]/*[local-name()="a"]/@href';
+            $all = $navEl . '//*[local-name()="a"]/@href';
+        }
+
+        $links = $xp->query($top);
+        if ($links->length < 2) {
+            $links = $xp->query($all);
+        }
+
+        $dir = $this->epubDir($href);
+        $toc = [];
+        foreach ($links as $link) {
+            [$file, $fragment] = array_pad(explode('#', $link->nodeValue, 2), 2, '');
+            if ($file === '' && $fragment === '') {
+                continue;
+            }
+            $file = $file === '' ? $href : $this->epubResolve($dir, $file);
+            $toc[$file][rawurldecode($fragment)] = true;
+        }
+
+        return $toc;
+    }
+
+    /** محتوى مشفّر غير الخطوط = DRM */
+    private function epubEncrypted(ZipArchive $zip): bool
+    {
+        $dom = $this->epubXml($zip->getFromName('META-INF/encryption.xml'));
+        if (! $dom) {
+            return false;
+        }
+
+        foreach ((new DOMXPath($dom))->query('//*[local-name()="EncryptionMethod"]/@Algorithm') as $algorithm) {
+            if (! in_array($algorithm->nodeValue, self::EPUB_FONT_OBFUSCATION, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function epubXml(string|false $xml): ?DOMDocument
+    {
+        if ($xml === false || trim($xml) === '') {
+            return null;
+        }
+
+        $dom = new DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $ok = $dom->loadXML($xml, LIBXML_NONET | LIBXML_PARSEHUGE);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        return $ok ? $dom : null;
+    }
+
+    private function epubDir(string $path): string
+    {
+        $dir = dirname($path);
+
+        return $dir === '.' || $dir === '' ? '' : $dir . '/';
+    }
+
+    /** مسار داخل الملف المضغوط نسبةً إلى مجلد: يعالج ../ و ./ وترميز URL */
+    private function epubResolve(string $dir, string $href): string
+    {
+        $parts = [];
+        foreach (explode('/', $dir . rawurldecode($href)) as $segment) {
+            if ($segment === '..') {
+                array_pop($parts);
+            } elseif ($segment !== '.' && $segment !== '') {
+                $parts[] = $segment;
+            }
+        }
+
+        return implode('/', $parts);
+    }
+
     // ---------------------------------------------------------------------
     // اقتراح بدايات الفصول
     // ---------------------------------------------------------------------
@@ -320,9 +702,14 @@ class TextImportService
         $suggested = [];
 
         $markers = array_keys(array_filter($paragraphs, fn ($p) => $p['m'] ?? false));
+        // EPUB: مداخل فهرس الكتاب، ثم بدايات ملفاته الداخلية (حين تكون بحجم فصول)
+        $toc = array_keys(array_filter($paragraphs, fn ($p) => $p['c'] ?? false));
+        $files = array_keys(array_filter($paragraphs, fn ($p) => $p['f'] ?? false));
 
         if ($markers) {
             $suggested = $markers;
+        } elseif (count($toc) >= 2) {
+            $suggested = $toc;
         } else {
             // أعلى مستوى عناوين يتكرر (عنوان الكتاب "Title" لا يُعد فصلًا)
             $counts = array_count_values(array_filter(array_column($paragraphs, 'h'), fn ($h) => $h !== null && $h >= 1));
@@ -331,6 +718,8 @@ class TextImportService
 
             if ($level !== null) {
                 $suggested = array_keys(array_filter($paragraphs, fn ($p) => $p['h'] === $level));
+            } elseif (count($files) >= 2) {
+                $suggested = $files;
             } else {
                 $words = implode('|', array_map(fn ($w) => preg_quote($w, '/'), self::HEADING_WORDS));
                 $suggested = array_keys(array_filter($paragraphs, fn ($p) => mb_strlen($p['t']) <= 80

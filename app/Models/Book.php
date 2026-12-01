@@ -296,10 +296,10 @@ class Book extends Model
         return Storage::disk('books')->exists(self::sourcePdfPath($bookIdentify));
     }
 
-    /** الملف النصي الأصلي (txt أو docx) لكتاب مستورد كنص، أو null */
+    /** الملف النصي الأصلي (txt أو docx أو epub) لكتاب مستورد كنص، أو null */
     public static function sourceTextPath(string $bookIdentify): ?string
     {
-        foreach (['docx', 'txt'] as $ext) {
+        foreach (['docx', 'epub', 'txt'] as $ext) {
             if (Storage::disk('books')->exists("uploads/{$bookIdentify}.{$ext}")) {
                 return "uploads/{$bookIdentify}.{$ext}";
             }

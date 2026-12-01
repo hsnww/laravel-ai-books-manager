@@ -60,6 +60,7 @@ class UploadManagerResource extends Resource
             'application/pdf',
             'text/plain',
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/epub+zip',
         ];
     }
 
@@ -70,7 +71,7 @@ class UploadManagerResource extends Resource
             'file_path' => [
                 'required',
                 'file',
-                'mimes:pdf,txt,docx',
+                'mimes:pdf,txt,docx,epub',
                 'max:' . static::getUploadMaxFileSize(),
             ],
         ];
@@ -84,7 +85,7 @@ class UploadManagerResource extends Resource
                     ->label(__('Choose a book file'))
                     ->acceptedFileTypes(static::getUploadAcceptedFileTypes())
                     ->required()
-                    ->helperText(__('PDF (scanned or digital) or a text book: TXT or Word (.docx). Maximum :size MB.', ['size' => config('uploads.pdf_max_mb')]))
+                    ->helperText(__('PDF (scanned or digital) or a text book: TXT, Word (.docx) or EPUB. Maximum :size MB.', ['size' => config('uploads.pdf_max_mb')]))
                     ->storeFileNamesIn('original_name')
                     ->disk('books')
                     ->directory('temp')
@@ -154,6 +155,7 @@ class UploadManagerResource extends Resource
                         'pdf' => 'danger',
                         'txt' => 'success',
                         'docx' => 'info',
+                        'epub' => 'warning',
                         default => 'gray',
                     }),
                 Tables\Columns\TextColumn::make('folder')
@@ -173,6 +175,7 @@ class UploadManagerResource extends Resource
                         'pdf' => 'PDF',
                         'txt' => 'TXT',
                         'docx' => 'Word',
+                        'epub' => 'EPUB',
                     ]),
             ])
             ->actions([
@@ -209,8 +212,8 @@ class UploadManagerResource extends Resource
                 // (بدل "استخراج النصوص" القديم الذي كان يقرأ الكتاب كله دفعة واحدة بالقارئ المجاني)
                 self::bookAction('process_pdf', __('Process PDF'), 'heroicon-o-scissors', ['pdf'], __('Continue to PDF processing'), 'book-split.show'),
 
-                // كتاب نصي (txt / docx): لا قراءة آلية، بل تقسيم النص إلى فصول مباشرة
-                self::bookAction('import_text', __('Import text'), 'heroicon-o-document-text', ['txt', 'docx'], __('Continue to text splitting'), 'book-import.show'),
+                // كتاب نصي (txt / docx / epub): لا قراءة آلية، بل تقسيم النص إلى فصول مباشرة
+                self::bookAction('import_text', __('Import text'), 'heroicon-o-document-text', ['txt', 'docx', 'epub'], __('Continue to text splitting'), 'book-import.show'),
                 
                 // إجراء عرض PDF
                 Action::make('view_pdf')
@@ -460,7 +463,7 @@ class UploadManagerResource extends Resource
     /** عنوان مبدئي من اسم الملف الأصلي: "2017-klelah_dimnah.pdf" ← "2017 klelah dimnah" */
     public static function titleFromFileName(?string $name): string
     {
-        $title = preg_replace('/\.(pdf|txt|docx)$/i', '', (string) $name);
+        $title = preg_replace('/\.(pdf|txt|docx|epub)$/i', '', (string) $name);
         $title = preg_replace('/\s*\(.*?\)\s*/u', ' ', $title);      // "(arab-books.com)" و "(1)"
         $title = preg_replace('/[_\-]+/u', ' ', $title);
         $title = preg_replace('/\bPDF\b/i', '', $title);

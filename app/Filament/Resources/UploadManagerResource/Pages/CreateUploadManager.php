@@ -21,9 +21,9 @@ class CreateUploadManager extends CreateRecord
         
         // تطبيق سياسة التسمية من التطبيق السابق
         $uniqueId = $this->generateUniqueId('book');
-        // الامتداد من الاسم الأصلي: PDF (يُقرأ آليًا) أو كتاب نصي txt/docx (يُقسَّم مباشرة)
+        // الامتداد من الاسم الأصلي: PDF (يُقرأ آليًا) أو كتاب نصي txt/docx/epub (يُقسَّم مباشرة)
         $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-        $extension = in_array($extension, ['pdf', 'txt', 'docx'], true) ? $extension : 'pdf';
+        $extension = in_array($extension, ['pdf', 'txt', 'docx', 'epub'], true) ? $extension : 'pdf';
         $newFileName = $uniqueId . '.' . $extension;
         
         // إعادة تسمية الملف
