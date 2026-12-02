@@ -19,6 +19,11 @@
                 {{ __('It does not replace reading the book, whose full text is protected by copyright.') }}
             @endunless
         </p>
+        {{-- إفصاح هادئ: أُعد بمساعدة الذكاء الاصطناعي، والتفاصيل في الشروط --}}
+        <p class="mt-1.5 text-xs text-stone-500">
+            <i class="fas fa-robot me-1 text-stone-400"></i>{{ __('Prepared with the help of AI and may contain errors.') }}
+            <a href="{{ route('terms') }}#ai-content" class="underline underline-offset-2 hover:text-blue-700">{{ __('Learn more') }}</a>
+        </p>
     </div>
     @if ($purchaseUrl)
         <a href="{{ $purchaseUrl }}" target="_blank" rel="noopener sponsored"

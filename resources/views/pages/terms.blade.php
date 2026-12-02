@@ -13,7 +13,7 @@
     <h2>الخدمة</h2>
     <p>الموقع مكتبة تعرّف بالكتب: ملخصات وأهم النقاط ومراجعات ومقالات وأدلة قراءة، يُعد أغلبها بمساعدة الذكاء الاصطناعي. يُنشر <strong>النص الكامل</strong> فقط للكتب التي انقضت حماية حقوقها (الملك العام) أو التي أذن أصحابها بنشرها؛ أما الكتب المحمية فيُعرض عنها ما يعرّف بها دون أن يغني عن قراءتها.</p>
 
-    <h2>المحتوى المُعد بالذكاء الاصطناعي</h2>
+    <h2 id="ai-content">المحتوى المُعد بالذكاء الاصطناعي</h2>
     <ul>
         <li>قد يحتوي المحتوى المولَّد على أخطاء أو نقص؛ فهو للتعريف والاطلاع، وليس بديلًا عن الرجوع إلى الكتاب الأصلي.</li>
         <li>ما يُنسب في الملخصات والمقالات إلى المؤلفين هو عرض لأفكارهم كما وردت في كتبهم، ولا يعبّر بالضرورة عن رأي الموقع.</li>
@@ -70,7 +70,7 @@
     <h2>The service</h2>
     <p>The site is a library that introduces books: summaries, key points, reviews, articles and reading guides, mostly prepared with the help of AI. The <strong>full text</strong> is published only for books whose copyright has expired (public domain) or whose rights holders permitted it; for protected books we show content that introduces them without replacing them.</p>
 
-    <h2>AI-prepared content</h2>
+    <h2 id="ai-content">AI-prepared content</h2>
     <ul>
         <li>Generated content may contain errors or omissions; it is for orientation and does not replace the original book.</li>
         <li>What summaries and articles attribute to authors presents their ideas as stated in their books, and does not necessarily reflect the site's views.</li>

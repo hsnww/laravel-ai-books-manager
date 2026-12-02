@@ -48,30 +48,30 @@
         <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12">
             <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
                 <div class="text-center">
-                    <i class="fas fa-file-pdf text-red-500 text-3xl mb-4"></i>
-                    <h3 class="text-xl font-semibold mb-2">{{ __('PDF Processing') }}</h3>
+                    <i class="fas fa-lightbulb text-amber-500 text-3xl mb-4"></i>
+                    <h3 class="text-xl font-semibold mb-2">{{ __('Summaries and key ideas') }}</h3>
                     <p class="text-gray-600 dark:text-gray-300">
-                        {{ __('Extract text from PDF files with high accuracy and maintain original formatting.') }}
+                        {{ __('The essence of each book and its chapters, in minutes.') }}
                     </p>
                 </div>
             </div>
-            
+
             <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
                 <div class="text-center">
-                    <i class="fas fa-brain text-blue-500 text-3xl mb-4"></i>
-                    <h3 class="text-xl font-semibold mb-2">{{ __('AI Processing') }}</h3>
+                    <i class="fas fa-language text-blue-500 text-3xl mb-4"></i>
+                    <h3 class="text-xl font-semibold mb-2">{{ __('In many languages') }}</h3>
                     <p class="text-gray-600 dark:text-gray-300">
-                        {{ __('Enhance, translate, summarize, and improve text using advanced AI algorithms.') }}
+                        {{ __('The same book in Arabic, English and other languages.') }}
                     </p>
                 </div>
             </div>
-            
+
             <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
                 <div class="text-center">
-                    <i class="fas fa-language text-green-500 text-3xl mb-4"></i>
-                    <h3 class="text-xl font-semibold mb-2">{{ __('Multi-Language') }}</h3>
+                    <i class="fas fa-book-open text-green-600 text-3xl mb-4"></i>
+                    <h3 class="text-xl font-semibold mb-2">{{ __('Full text of available books') }}</h3>
                     <p class="text-gray-600 dark:text-gray-300">
-                        {{ __('Support for multiple languages including Arabic, English, and many others.') }}
+                        {{ __('Public-domain books can be read in full on the site.') }}
                     </p>
                 </div>
             </div>
