@@ -17,7 +17,7 @@
 
     @if ($card->cover)
         <x-book-cover :cover="$card->cover" class="rounded-lg shadow-sm group-hover:shadow-md transition"
-                      x-bind:class="$data.view === 'list' ? 'w-20 sm:w-24' : 'w-full mb-4'" />
+                      x-bind:class="$data.view === 'list' ? 'w-20 sm:w-24' : 'w-full max-w-[14rem] mx-auto sm:max-w-none mb-4'" />
     @endif
 
     <div class="flex-1 min-w-0 flex flex-col">

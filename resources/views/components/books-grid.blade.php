@@ -26,7 +26,7 @@
     </div>
 
     <div class="grid gap-4"
-         :class="view === 'list' ? 'grid-cols-1' : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 auto-rows-fr'">
+         :class="view === 'list' ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 sm:auto-rows-fr'">
         {{ $slot }}
     </div>
 </div>
