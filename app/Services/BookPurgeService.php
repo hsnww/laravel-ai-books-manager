@@ -20,7 +20,7 @@ class BookPurgeService
     private const TABLES = [
         'summarized_texts', 'translated_texts', 'enhanced_texts', 'formatting_improved_texts',
         'blog_articles', 'book_extras', 'processing_history', 'book_parts', 'seo_metas',
-        'book_covers', 'books_info',
+        'book_covers', 'books_info', 'search_chunks',
     ];
 
     /** ما سيُحذف (للعرض في نافذة التأكيد) */

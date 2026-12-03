@@ -401,6 +401,9 @@ class FileManagerService
             }
         }
 
+        // تغيّرت ملفات الفصول: فهرس البحث يُعاد بناؤه (مرة واحدة بعد دقيقة)
+        \App\Jobs\ReindexBookJob::schedule(\App\Models\Book::where('book_identify', $bookId)->value('id'));
+
         return $stats;
     }
 

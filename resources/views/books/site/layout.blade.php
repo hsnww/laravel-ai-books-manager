@@ -38,6 +38,7 @@
             <nav class="flex items-center gap-4" aria-label="{{ __('Site navigation') }}">
                 <a href="{{ route('home') }}" class="hover:text-white"><i class="fas fa-home me-1"></i>{{ __('Home') }}</a>
                 <a href="{{ route('books.index') }}" class="hover:text-white"><i class="fas fa-book-open me-1"></i>{{ __('Library') }}</a>
+                <a href="{{ route('search') }}" class="hover:text-white"><i class="fas fa-search me-1"></i>{{ __('Search') }}</a>
             </nav>
             @can('manage-books')
                 <nav class="ms-auto hidden sm:flex items-center gap-4" aria-label="{{ __('Book tools') }}">
@@ -68,6 +69,13 @@
                dir="{{ $contentDir }}"
                class="min-w-0 flex-1 font-semibold text-stone-900 truncate hover:text-blue-700">
                 {{ $bookTitle }}
+            </a>
+
+            {{-- البحث في هذا الكتاب --}}
+            <a href="{{ route('search', ['scope' => 'book', 'book' => $book->siteKey()]) }}"
+               class="shrink-0 w-9 h-9 grid place-items-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+               title="{{ __('Search in this book') }}" aria-label="{{ __('Search in this book') }}">
+                <i class="fas fa-search"></i>
             </a>
 
             <nav class="flex items-center gap-1 text-sm">

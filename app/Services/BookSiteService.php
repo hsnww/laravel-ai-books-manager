@@ -328,7 +328,9 @@ class BookSiteService
     private function build(Book $book, string $language, bool $withText): Collection
     {
         $visible = $this->textVisible($book);
-        $key = $book->id . '|' . $language . '|' . (int) $withText . '|' . (int) $visible;
+        // من يدير الكتب يرى الفصول المخفية: جزء من المفتاح حتى لا تختلط النسختان
+        $manager = (bool) auth()->user()?->canManageBooks();
+        $key = $book->id . '|' . $language . '|' . (int) $withText . '|' . (int) $visible . '|' . (int) $manager;
 
         if (isset($this->chapterCache[$key])) {
             return $this->chapterCache[$key];
@@ -338,12 +340,8 @@ class BookSiteService
             ? ['id', 'original_file', 'title', $body, 'updated_at']
             : ['id', 'original_file', 'title', 'updated_at'];
 
-        $latest = fn (string $model, string $body, bool $skipMerged = false) => $model::where('book_id', $book->id)
-            ->where('target_language', $language)
-            ->when($skipMerged, fn ($q) => $q->where('original_file', 'not like', 'merged_files_%'))
-            ->orderByDesc('id')
-            ->get($columns($body))
-            ->unique('original_file')
+        $latest = fn (string $model, string $body, bool $skipMerged = false) => $this
+            ->latestOutputs($book, $model, $columns($body), $language, $skipMerged)
             ->keyBy('original_file');
 
         $summaries = $latest(SummarizedText::class, 'summarized_text');
@@ -432,6 +430,23 @@ class BookSiteService
             ->values();
 
         return $this->chapterCache[$key] = $chapters;
+    }
+
+    /**
+     * أحدث مخرج لكل (لغة، ملف فصل) من جدول مخرجات (ملخصات، نصوص محسّنة...): إعادة المعالجة
+     * تضيف صفًا جديدًا، والمعتمد هو الأحدث. تستعمله صفحات الكتاب وفهرس البحث بالقاعدة نفسها.
+     *
+     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $model
+     */
+    public function latestOutputs(Book $book, string $model, array $columns, ?string $language = null, bool $skipMerged = false): Collection
+    {
+        return $model::where('book_id', $book->id)
+            ->when($language !== null, fn ($q) => $q->where('target_language', $language))
+            ->when($skipMerged, fn ($q) => $q->where('original_file', 'not like', 'merged_files_%'))
+            ->orderByDesc('id')
+            ->get($columns)
+            ->unique(fn ($row) => ($language ?? $row->target_language) . '|' . $row->original_file)
+            ->values();
     }
 
     public function chapter(Book $book, string $language, int $number): ?object
@@ -591,13 +606,13 @@ class BookSiteService
     // أدوات داخلية
     // ---------------------------------------------------------------------
 
-    private function chapterNumber(string $file): ?int
+    public function chapterNumber(string $file): ?int
     {
         return preg_match('/^(\d+)_/', $file, $m) ? (int) $m[1] : null;
     }
 
     /** العنوان من اسم الملف: "0003_مسألة_الصفات.txt" ← "مسألة الصفات" */
-    private function titleFromFile(string $file): string
+    public function titleFromFile(string $file): string
     {
         $name = preg_replace(['/^\d+_/', '/\.txt$/i'], '', $file);
 

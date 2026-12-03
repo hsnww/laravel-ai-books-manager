@@ -97,6 +97,7 @@ class ExtractBookPartJob implements ShouldQueue
 
             $activePath = "extracted_texts/{$part->book->book_identify}/{$part->baseName()}.txt";
             $disk->put($activePath, $text);
+            ReindexBookJob::schedule($part->book->id);
 
             $part->update([
                 'status' => 'done',

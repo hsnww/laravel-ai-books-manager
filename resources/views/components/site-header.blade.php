@@ -21,6 +21,13 @@
         </a>
 
         <div class="ms-auto flex items-center gap-1">
+            {{-- البحث في محتوى الكتب --}}
+            <a href="{{ route('search') }}" title="{{ __('Search the books') }}" aria-label="{{ __('Search the books') }}"
+               @if ($active === 'search') aria-current="page" @endif
+               class="{{ $iconBtn }} {{ $active === 'search' ? 'bg-blue-50 text-blue-700' : '' }}">
+                <i class="fas fa-search text-lg"></i>
+            </a>
+
             {{-- المكتبة --}}
             <a href="{{ route('books.index') }}" title="{{ __('Library') }}" aria-label="{{ __('Library') }}"
                @if ($active === 'library') aria-current="page" @endif

@@ -82,6 +82,7 @@ class SitemapController extends Controller
                 'Disallow: /pdf-viewer',
                 'Disallow: /book-files',
                 'Disallow: /livewire',
+                'Disallow: /search',
                 '',
                 'Sitemap: ' . route('sitemap'),
             ]

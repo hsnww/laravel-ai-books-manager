@@ -73,6 +73,11 @@
                 </div>
                 <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700">{{ __('Search') }}</button>
             </form>
+            {{-- البحث في المحتوى (نصوص الكتب وملخصاتها...)، بالكلمات نفسها والتصنيف نفسه --}}
+            <a href="{{ route('search', array_filter(['q' => $search, 'scope' => $category ? 'category' : null, 'category' => $category?->slug])) }}"
+               class="mt-2 inline-flex items-center gap-1.5 text-sm text-blue-700 hover:underline">
+                <i class="fas fa-search-plus"></i>{{ $category ? __('Search inside the books of this category') : __('Search inside the books\' content') }}
+            </a>
 
             {{-- التصنيفات --}}
             @if ($categories->isNotEmpty())

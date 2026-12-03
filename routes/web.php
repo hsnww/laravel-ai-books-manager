@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
 Route::get('/books', [App\Http\Controllers\HomeController::class, 'books'])->name('books.index');
+// البحث في محتوى الكتب (الحدود والحماية داخل المتحكم)
+Route::get('/search', [App\Http\Controllers\SearchController::class, 'index'])->name('search');
 
 // الصفحات القانونية
 Route::view('/privacy', 'pages.privacy')->name('privacy');
