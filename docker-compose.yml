@@ -59,6 +59,25 @@ services:
       app:
         condition: service_healthy
 
+  # النموذج المحلي (طابور "ai-local"): عامل واحد، فالجهاز يعالج طلبًا واحدًا في كل مرة
+  queue-local:
+    image: ai-books-manager:latest
+    env_file: .env
+    environment: *app-env
+    command: ["php", "/var/www/html/artisan", "queue:work", "--queue=ai-local", "--tries=6", "--timeout=900"]
+    stop_signal: SIGTERM
+    stop_grace_period: 15m
+    healthcheck:
+      test: ["CMD", "healthcheck-queue"]
+      start_period: 10s
+    volumes:
+      - storage-app:/var/www/html/storage/app
+      - ./storage/logs:/var/www/html/storage/logs
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+
   queue:
     image: ai-books-manager:latest
     env_file: .env

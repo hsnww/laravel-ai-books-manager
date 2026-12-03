@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\ProcessingTask;
 use App\Services\Batch\BatchRunner;
+use App\Services\LocalAiRelay;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -12,7 +13,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 
 /**
- * مهمة معالجة دفعية واحدة (نوع × لغة × مدخل) على طابور "ai".
+ * مهمة معالجة دفعية واحدة (نوع × لغة × مدخل) على طابور "ai" (أو "ai-local" للنموذج المحلي).
  * الأخطاء المؤقتة (حد الطلبات، ازدحام الخادم، انقطاع) تُعاد بتأخير متزايد؛ غيرها يُسجل فشلًا
  * ولا يوقف بقية التشغيلة.
  */
@@ -28,6 +29,9 @@ class ProcessTaskJob implements ShouldQueue
     /** تأخير إعادة المحاولة بالثواني بعد خطأ مؤقت */
     private const BACKOFF = [30, 60, 120, 300, 600];
 
+    /** إعادة فحص اتصال جهاز المعالجة بالثواني */
+    private const OFFLINE_RECHECK = 120;
+
     public function __construct(public int $taskId)
     {
     }
@@ -41,6 +45,13 @@ class ProcessTaskJob implements ShouldQueue
         if ($task->run->status === 'cancelled') {
             $task->update(['status' => 'cancelled', 'finished_at' => now()]);
             $runner->advance($task->run);
+
+            return;
+        }
+
+        // جهاز المعالجة مطفأ (عبر المرحّل): تنتظر المهمة دون أن تُحتسب محاولة، فتكمل حين يعود
+        if ($task->run->provider === 'local' && LocalAiRelay::mode() === 'relay' && ! app(LocalAiRelay::class)->isOnline()) {
+            self::dispatch($this->taskId)->onQueue(BatchRunner::queueFor('local'))->delay(now()->addSeconds(self::OFFLINE_RECHECK));
 
             return;
         }

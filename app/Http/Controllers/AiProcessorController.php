@@ -62,7 +62,7 @@ class AiProcessorController extends Controller
         $availableLanguages = $this->aiProcessorService->getAvailableLanguages();
         
         // مزوّد الذكاء الاصطناعي: يختاره المستخدم صراحة في الصفحة
-        $providers = $this->aiProcessorService->providers();
+        $providers = $this->aiProcessorService->providers(interactive: true);
         $defaultProvider = $this->aiProcessorService->defaultProvider();
 
         // ما سبقت معالجته (ملف ← نوع ← لغات) لتمييز الملفات وتخطيها
@@ -137,7 +137,7 @@ class AiProcessorController extends Controller
             'target_language' => 'required|string',
             'offset' => 'sometimes|integer|min:0',
             'run_id' => 'nullable|string|max:64',
-            'ai_provider' => 'required|in:' . implode(',', array_keys(array_filter($this->aiProcessorService->providers(), fn ($p) => $p['available']))),
+            'ai_provider' => 'required|in:' . implode(',', array_keys(array_filter($this->aiProcessorService->providers(interactive: true), fn ($p) => $p['available']))),
         ]);
 
         // كل استدعاءات الذكاء الاصطناعي في هذا الطلب تذهب إلى المزوّد الذي اختاره المستخدم

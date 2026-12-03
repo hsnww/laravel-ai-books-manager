@@ -50,7 +50,7 @@ return [
         'pages_per_batch' => (int) env('TESSERACT_PAGES_PER_BATCH', 16),
     ],
 
-    // مزوّد الذكاء الاصطناعي لمعالجة النصوص: claude أو gemini
+    // مزوّد الذكاء الاصطناعي لمعالجة النصوص: claude أو gemini أو local
     'ai' => [
         'provider' => env('AI_PROVIDER', 'gemini'),
 
@@ -63,7 +63,29 @@ return [
             'claude-haiku-5-5' => [0.10, 0.50],
             'gemini' => [0.75, 3.75],
             'claude' => [4.0, 20.0],
+            'local' => [0, 0],
         ],
+    ],
+
+    // نموذج مفتوح على جهاز محلي بواجهة متوافقة مع OpenAI (Ollama أو LM Studio).
+    // يظهر مزوّدًا ("local") فقط حين يُضبط LOCAL_AI_BASE_URL، مثل http://192.168.1.20:11434/v1
+    'local_ai' => [
+        'base_url' => env('LOCAL_AI_BASE_URL'),
+        'api_key' => env('LOCAL_AI_API_KEY'),
+        'model' => env('LOCAL_AI_MODEL', 'gemma-books'),
+        'label' => env('LOCAL_AI_LABEL', 'Local model'),
+        'timeout' => (int) env('LOCAL_AI_TIMEOUT', 600),
+        'max_tokens' => (int) env('LOCAL_AI_MAX_TOKENS', 8000),
+        'temperature' => (float) env('LOCAL_AI_TEMPERATURE', 0.3),
+        // سياق النموذج (num_ctx في Modelfile): لاكتشاف قص المدخل
+        'context' => (int) env('LOCAL_AI_CONTEXT', 16384),
+        // سرعة التوليد المقيسة على الجهاز، لتقدير زمن المعالجة الدفعية
+        'tokens_per_second' => (float) env('LOCAL_AI_TOKENS_PER_SECOND', 60),
+        // الإنتاج: لا اتصال وارد إلى الجهاز. الجهاز يسحب الطلبات بهذا المفتاح (tools/ai-relay-worker.ps1).
+        // يُستعمل حين لا يُضبط base_url.
+        'relay_token' => env('LOCAL_AI_RELAY_TOKEN'),
+        // أقصى انتظار لجواب الجهاز (أقل من مهلة عامل الطابور 900 ث)
+        'relay_wait' => (int) env('LOCAL_AI_RELAY_WAIT', 780),
     ],
 
     // حساب المكتبة على منصة X: يُذكر في آخر تغريدة من السلاسل التي يكتبها المعالج (مثل @MyLibrary)

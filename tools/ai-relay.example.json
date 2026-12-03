@@ -1,0 +1,5 @@
+{
+    "url": "https://nibrasbooks.com",
+    "token": "paste LOCAL_AI_RELAY_TOKEN from the server .env",
+    "ollama_url": "http://127.0.0.1:11434"
+}

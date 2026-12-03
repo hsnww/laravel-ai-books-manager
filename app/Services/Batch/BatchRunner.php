@@ -68,8 +68,17 @@ class BatchRunner
         });
 
         foreach ($toDispatch as $id) {
-            ProcessTaskJob::dispatch($id)->onQueue('ai');
+            ProcessTaskJob::dispatch($id)->onQueue(self::queueFor($run->provider));
         }
+    }
+
+    /**
+     * النموذج المحلي على طابور خاص بعامل واحد: الجهاز يعالج طلبًا واحدًا في كل مرة، وانتظاره
+     * (دقائق أحيانًا) لا يحجز عمّال Gemini.
+     */
+    public static function queueFor(?string $provider): string
+    {
+        return $provider === 'local' ? 'ai-local' : 'ai';
     }
 
     /**

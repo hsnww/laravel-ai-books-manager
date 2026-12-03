@@ -74,5 +74,21 @@ services:
       app:
         condition: service_healthy
 
+  # النموذج المحلي عبر المرحّل (طابور "ai-local"): عامل واحد ينتظر جواب جهاز المعالجة.
+  # خفيف: أغلب وقته انتظار.
+  queue-local:
+    <<: *common
+    environment: *app-env
+    command: ["php", "/var/www/html/artisan", "queue:work", "--queue=ai-local", "--tries=6", "--timeout=900", "--memory=128"]
+    stop_signal: SIGTERM
+    stop_grace_period: 15m
+    healthcheck:
+      test: ["CMD", "healthcheck-queue"]
+      start_period: 10s
+    mem_limit: 256m
+    depends_on:
+      app:
+        condition: service_healthy
+
 volumes:
   storage-app:

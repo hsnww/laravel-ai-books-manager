@@ -288,7 +288,7 @@
                                @checked($key === $defaultProvider) @disabled(! $p['available'])>
                         <div class="min-w-0">
                             <div class="font-semibold text-gray-900">
-                                <i class="fas {{ $key === 'claude' ? 'fa-star text-amber-500' : 'fa-gem text-sky-500' }}"></i>
+                                <i class="fas {{ match ($key) { 'claude' => 'fa-star text-amber-500', 'local' => 'fa-desktop text-emerald-600', default => 'fa-gem text-sky-500' } }}"></i>
                                 {{ $p['label'] }}
                                 <span class="text-xs font-normal text-gray-500" dir="ltr">{{ $p['model'] }}</span>
                             </div>
@@ -297,6 +297,8 @@
                                     {{ __('Not available: API key is not set') }}
                                 @elseif ($key === 'claude')
                                     {{ __('Highest quality · higher cost') }}
+                                @elseif ($key === 'local')
+                                    {{ __('Free · runs on your own machine (slower)') }}
                                 @else
                                     {{ __('Good quality · lower cost (about 5× cheaper)') }}
                                 @endif

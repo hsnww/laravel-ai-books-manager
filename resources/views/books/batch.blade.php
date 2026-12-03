@@ -125,6 +125,13 @@
                         </select>
                     </label>
                 @endif
+                @if (($providers['local']['online'] ?? null) !== null)
+                    {{-- عبر المرحّل: جهاز المعالجة يسحب الطلبات --}}
+                    <p x-show="provider === 'local'" class="text-xs {{ $providers['local']['online'] ? 'text-emerald-700' : 'text-amber-700' }}">
+                        <i class="fas fa-circle text-[8px] align-middle"></i>
+                        {{ $providers['local']['online'] ? __('Processing machine is connected') : __('Processing machine is offline: tasks will wait until it connects') }}
+                    </p>
+                @endif
                 <label class="flex items-start gap-2 text-sm">
                     <input type="checkbox" x-model="skip" @change="dirty()" class="mt-0.5 rounded border-gray-300">
                     <span>{{ __('Skip outputs that already exist') }}</span>
@@ -139,9 +146,12 @@
                     <div class="rounded-lg bg-gray-50 p-3 text-sm space-y-1">
                         <p><span class="text-gray-500">{{ __('Requests') }}:</span> <strong class="tabular-nums" x-text="est.calls"></strong>
                             <span class="text-xs text-gray-500" x-show="est.skipped" x-text="'(' + est.skipped + ' ' + @js(__('skipped, already exist')) + ')'"></span></p>
+                        <p x-show="est.too_short" class="text-xs text-gray-500" x-text="est.too_short + ' ' + @js(__('tasks skipped: chapters with almost no text (cover, dedication)'))"></p>
                         <p x-show="est.auto_summaries" class="text-xs text-amber-700" x-text="est.auto_summaries + ' ' + @js(__('chapter summaries will be added for the summary-based outputs'))"></p>
                         <p><span class="text-gray-500">{{ __('Tokens') }}:</span> <span class="tabular-nums" x-text="fmt(est.input_tokens) + ' + ' + fmt(est.output_tokens)"></span></p>
                         <p class="text-lg"><span class="text-gray-500 text-sm">{{ __('Estimated cost') }}:</span> <strong class="tabular-nums" x-text="'$' + est.cost.toFixed(3)"></strong></p>
+                        <p x-show="est.seconds" class="text-sm"><span class="text-gray-500">{{ __('Estimated time on the local machine') }}:</span>
+                            <strong class="tabular-nums" x-text="est.seconds >= 3600 ? (est.seconds / 3600).toFixed(1) + ' ' + @js(__('hours')) : Math.ceil(est.seconds / 60) + ' ' + @js(__('minutes'))"></strong></p>
                         <p class="text-xs text-gray-500">{{ __('An approximate estimate; the actual cost is shown while the run progresses.') }}</p>
                     </div>
                 </template>

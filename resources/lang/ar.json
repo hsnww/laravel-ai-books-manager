@@ -1116,5 +1116,13 @@
     "Cached": "من الذاكرة المؤقتة",
     "Visitor": "زائر",
     "No results": "بلا نتائج",
-    "Type at least one word of :n letters or more (shorter words are ignored).": "اكتب كلمة واحدة على الأقل من :n أحرف فأكثر (الكلمات الأقصر لا يُبحث بها)."
+    "Type at least one word of :n letters or more (shorter words are ignored).": "اكتب كلمة واحدة على الأقل من :n أحرف فأكثر (الكلمات الأقصر لا يُبحث بها).",
+    "Estimated time on the local machine": "الزمن المقدّر على الجهاز المحلي",
+    "hours": "ساعة",
+    "minutes": "دقيقة",
+    "Free · runs on your own machine (slower)": "مجاني · يعمل على جهازك (أبطأ)",
+    "No text to process (chapter too short)": "لا نص يُعالج (الفصل قصير جدًا)",
+    "tasks skipped: chapters with almost no text (cover, dedication)": "مهمة متخطاة: فصول شبه خالية من النص (الغلاف، الإهداء)",
+    "Processing machine is connected": "جهاز المعالجة متصل",
+    "Processing machine is offline: tasks will wait until it connects": "جهاز المعالجة غير متصل: ستنتظر المهام حتى يتصل"
 }

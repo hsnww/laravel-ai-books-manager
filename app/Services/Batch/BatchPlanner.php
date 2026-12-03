@@ -37,6 +37,12 @@ class BatchPlanner
         'extract_info' => 500, 'audience' => 600, 'reading_guide' => 1800, 'book_article' => 1800,
     ];
 
+    /**
+     * أقل نص فصل يستحق ملخصًا أو نقاطًا أو مقالًا (صفحة الغلاف أو الإهداء أقصر). ما دونه يُتخطى مع ترجماته:
+     * النموذج إما يعتذر لغياب النص فتفشل المهمة وترجماتها، أو يكتب من معرفته العامة لا من الفصل.
+     */
+    public const MIN_CHAPTER_CHARS = 300;
+
     /** توجيه النموذج وقواعد الحقوق تقريبًا */
     private const PROMPT_TOKENS = 800;
 
@@ -83,13 +89,21 @@ class BatchPlanner
         };
         // مهمة أساسية ثم ترجماتها إلى اللغات الإضافية
         $withTranslations = function (array $primaryTask, bool $exists, callable $existsIn) use ($add, $extra, $skip) {
+            // الفصل بلا نص كافٍ: يُتخطى هو وترجماته (لا مصدر لها)
+            if ($tooShort = ($primaryTask['input_kind'] === 'chapter' && $primaryTask['chars'] < self::MIN_CHAPTER_CHARS)) {
+                $primaryTask = ['skipped' => true, 'too_short' => true] + $primaryTask;
+            }
             // الأساسية الموجودة تُسجل متخطاة، وتبقى مصدر ترجماتها (يُعدّ "متخطى" اعتمادًا مكتملًا)
             $key = $add(($exists && $skip) ? ['skipped' => true] + $primaryTask : $primaryTask);
             foreach ($extra as $lang) {
                 $t = ['type' => $primaryTask['type'], 'language' => $lang, 'input_kind' => 'translate_of',
                     'original_file' => $primaryTask['original_file'], 'input_files' => $primaryTask['input_files'] ?? null,
                     'depends_key' => $key, 'chars' => 0, 'source_type' => $primaryTask['type']];
-                $add($skip && $existsIn($lang) ? ['skipped' => true] + $t : $t);
+                $add(match (true) {
+                    $tooShort => ['skipped' => true, 'too_short' => true] + $t,
+                    $skip && $existsIn($lang) => ['skipped' => true] + $t,
+                    default => $t,
+                });
             }
         };
 
@@ -140,10 +154,14 @@ class BatchPlanner
                         ->selectRaw('MAX(CHAR_LENGTH(summarized_text)) as l')->value('l');
                     continue;
                 }
+                $len = mb_strlen($this->inputs->chapter($book, $file));
+                if ($len < self::MIN_CHAPTER_CHARS) {
+                    continue; // لا ملخص لصفحة الغلاف وأمثالها
+                }
                 $summaryChars += self::OUTPUT_TOKENS['summarize'] * 3;
                 if (! in_array($file, $plannedSummaries, true)) {
                     $add(['type' => 'summarize', 'language' => $primary, 'input_kind' => 'chapter', 'original_file' => $file,
-                        'chars' => mb_strlen($this->inputs->chapter($book, $file)), 'auto' => true]);
+                        'chars' => $len, 'auto' => true]);
                 }
             }
             foreach ($summaryTypes as $type) {
@@ -180,7 +198,11 @@ class BatchPlanner
                     'original_file' => $t['original_file'], 'input_files' => $t['input_files'] ?? null,
                     'depends_on' => isset($t['depends_key']) ? ($ids[$t['depends_key']] ?? null) : null,
                     'status' => ($t['skipped'] ?? false) ? 'skipped' : 'pending',
-                    'error' => ($t['skipped'] ?? false) ? __('Already processed') : null,
+                    'error' => match (true) {
+                        $t['too_short'] ?? false => __('No text to process (chapter too short)'),
+                        $t['skipped'] ?? false => __('Already processed'),
+                        default => null,
+                    },
                 ])->id;
             }
             $run->update(['tasks_total' => count($plan['tasks'])]);
@@ -189,15 +211,22 @@ class BatchPlanner
         });
     }
 
-    /** @return array{calls: int, skipped: int, input_tokens: int, output_tokens: int, cost: float, by_type: array, auto_summaries: int} */
+    /** @return array{calls: int, skipped: int, too_short: int, input_tokens: int, output_tokens: int, cost: float, seconds: ?int, by_type: array, auto_summaries: int} */
     public function estimate(array $tasks, string $provider): array
     {
         [$inPrice, $outPrice] = self::prices($provider);
+        // النموذج المحلي لا "يفكر" (reasoning_effort=none)
+        $thinking = $provider === 'local' ? 0 : self::THINKING_TOKENS;
+        $thinkingLow = $provider === 'local' ? 0 : self::THINKING_TOKENS_LOW;
         $byKey = collect($tasks)->keyBy('key');
-        $in = $out = $calls = $skipped = $auto = 0;
+        $in = $out = $calls = $skipped = $auto = $tooShort = 0;
         $byType = [];
 
         foreach ($tasks as $t) {
+            if ($t['too_short'] ?? false) {
+                $tooShort++;
+                continue;
+            }
             if ($t['skipped'] ?? false) {
                 $skipped++;
                 continue;
@@ -210,13 +239,13 @@ class BatchPlanner
                 $source = $byKey[$t['depends_key']] ?? $t;
                 $o = $this->outputTokens($t['type'], $source['chars'] ?? 0);
                 $i = $o + 300;
-                $o = (int) ($o * 1.1) + self::THINKING_TOKENS_LOW;
+                $o = (int) ($o * 1.1) + $thinkingLow;
             } else {
                 $i = $this->tokens($t['chars']) + self::PROMPT_TOKENS;
-                $o += self::THINKING_TOKENS;
+                $o += $thinking;
                 if ($t['type'] === 'extract_info') { // طلب ثانٍ لاستخراج الحقول
                     $i += 1400;
-                    $o += 500 + self::THINKING_TOKENS;
+                    $o += 500 + $thinking;
                     $calls++;
                 }
             }
@@ -226,9 +255,13 @@ class BatchPlanner
         }
 
         return [
-            'calls' => $calls, 'skipped' => $skipped, 'auto_summaries' => $auto,
+            'calls' => $calls, 'skipped' => $skipped, 'too_short' => $tooShort, 'auto_summaries' => $auto,
             'input_tokens' => $in, 'output_tokens' => $out,
             'cost' => round($in / 1e6 * $inPrice + $out / 1e6 * $outPrice, 4),
+            // الزمن على الجهاز المحلي: التوليد هو الأبطأ (القراءة أسرع منه بنحو 15 ضعفًا)
+            'seconds' => $provider === 'local'
+                ? (int) ceil($out / max(1.0, (float) config('services.local_ai.tokens_per_second')) + $in / 1000)
+                : null,
             'by_type' => $byType,
         ];
     }
@@ -236,7 +269,11 @@ class BatchPlanner
     /** [سعر المدخل، سعر المخرج] بالدولار لكل مليون توكن للنموذج المضبوط */
     public static function prices(string $provider): array
     {
-        $model = $provider === 'claude' ? config('services.anthropic.model') : config('services.gemini.model');
+        $model = match ($provider) {
+            'claude' => config('services.anthropic.model'),
+            'local' => config('services.local_ai.model'),
+            default => config('services.gemini.model'),
+        };
         $prices = config('services.ai.prices', []);
 
         return $prices[$model] ?? $prices[$provider] ?? [1.0, 5.0];

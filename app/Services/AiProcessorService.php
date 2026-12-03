@@ -26,7 +26,7 @@ class AiProcessorService
 {
     private $apiKey;
 
-    /** المزوّد المختار لهذا الطلب (claude | gemini)؛ null = الإعداد العام AI_PROVIDER */
+    /** المزوّد المختار لهذا الطلب (claude | gemini | local)؛ null = الإعداد العام AI_PROVIDER */
     private ?string $provider = null;
 
     /** وضع الطابور: لا فحص تكرار بالجلسة (لا جلسة في العامل، والتكرار تمنعه المهام نفسها) */
@@ -44,6 +44,14 @@ class AiProcessorService
     /** طلب لا يحتاج تفكيرًا طويلًا (ترجمة المخرجات): تفكير/جهد منخفض لتقليل التكلفة */
     private bool $lowThinking = false;
 
+    /**
+     * وضع الالتقاط (للمقارنة): المخرجات تُجمع هنا بدل الحفظ، ولا يُكتب سجل معالجة.
+     * null = الحفظ المعتاد.
+     *
+     * @var array<int, array{type: string, language: string, text: string}>|null
+     */
+    private ?array $captured = null;
+
     public function __construct()
     {
         $this->apiKey = config('services.gemini.api_key');
@@ -60,16 +68,57 @@ class AiProcessorService
     /** المزوّد الافتراضي: الإعداد العام إن كان متاحًا، وإلا أول مزوّد متاح */
     public function defaultProvider(): ?string
     {
-        $available = array_keys(array_filter($this->providers(), fn ($p) => $p['available']));
+        // للاستعمالات الفورية (اقتراح العناوين، الاستيراد): لا مرحّل ينتظر دقائق
+        $available = array_keys(array_filter($this->providers(interactive: true), fn ($p) => $p['available']));
         $configured = config('services.ai.provider');
 
         return in_array($configured, $available, true) ? $configured : ($available[0] ?? null);
     }
 
-    /** المزوّدان المتاحان لمعالجة النصوص مع النموذج وسبب عدم التوفر */
-    public function providers(): array
+    /**
+     * يلتقط المخرجات بدل حفظها (لا كتابة في قاعدة البيانات ولا ملفات)، لمقارنة النماذج.
+     * التوجيهات هي نفسها التي تستعملها المعالجة الدفعية.
+     */
+    public function captureOnly(): static
     {
-        return [
+        $this->captured = [];
+
+        return $this;
+    }
+
+    /** المخرجات الملتقطة منذ آخر استدعاء، ثم تُفرغ */
+    public function takeCaptured(): array
+    {
+        $out = $this->captured ?? [];
+        if ($this->captured !== null) {
+            $this->captured = [];
+        }
+
+        return $out;
+    }
+
+    /**
+     * المخرج الملتقط كما كان سيُحفظ ثم يُرسل للترجمة في المعالجة الدفعية:
+     * العنوان بعلامة "Title:" ثم النص منظفًا من تسميات "العنوان:" و"الملخص:".
+     */
+    public function asTranslationSource(string $processedText): string
+    {
+        $title = trim($this->extractTitleFromProcessedText($processedText));
+        $text = $this->cleanProcessedText($processedText);
+
+        return \App\Services\Batch\InputBuilder::hasRealTitle($title)
+            ? \App\Services\Batch\InputBuilder::TITLE_MARKER . ' ' . $title . "\n\n" . $text
+            : $text;
+    }
+
+    /**
+     * المزوّدات المتاحة لمعالجة النصوص مع النموذج وسبب عدم التوفر.
+     * $interactive: صفحة المعالج التفاعلي، حيث ينتظر المتصفح الجواب، فلا يُعرض النموذج المحلي عبر المرحّل
+     * (قد يتأخر دقائق). المعالجة الدفعية تعرضه دائمًا، والمهام تنتظر الجهاز إن كان مطفأ.
+     */
+    public function providers(bool $interactive = false): array
+    {
+        $providers = [
             'claude' => [
                 'label' => 'Claude',
                 'model' => config('services.anthropic.model'),
@@ -81,6 +130,20 @@ class AiProcessorService
                 'available' => (bool) config('services.gemini.api_key'),
             ],
         ];
+
+        // النموذج المحلي يظهر فقط حين يُضبط: عنوانه (اتصال مباشر) أو مفتاح المرحّل (الجهاز يسحب الطلبات)
+        $mode = LocalAiRelay::mode();
+        if ($mode === 'direct' || ($mode === 'relay' && ! $interactive)) {
+            $providers['local'] = [
+                'label' => config('services.local_ai.label') ?: 'Local model',
+                'model' => config('services.local_ai.model'),
+                'available' => true,
+                // null = اتصال مباشر (لا حالة)، true/false = هل جهاز المعالجة متصل الآن
+                'online' => $mode === 'relay' ? app(LocalAiRelay::class)->isOnline() : null,
+            ];
+        }
+
+        return $providers;
     }
     
     /**
@@ -204,7 +267,7 @@ class AiProcessorService
             $finalPrompt = $prompt . "\n\nالنص الأصلي:\n" . $originalText;
             
             // Call the configured AI provider (AI_PROVIDER)
-            $response = $this->callAiModel($finalPrompt);
+            $response = $this->checkLocalOutput($this->callAiModel($finalPrompt), $processingOptions);
             
             if ($response['success']) {
                 Log::info('AI API call successful', [
@@ -473,7 +536,7 @@ class AiProcessorService
 
         $this->lowThinking = true;
         try {
-            $response = $this->callAiModel($prompt);
+            $response = $this->checkLocalOutput($this->callAiModel($prompt), [$type], $sourceText);
         } finally {
             $this->lowThinking = false;
         }
@@ -541,9 +604,138 @@ class AiProcessorService
      */
     private function callAiModel(string $prompt): array
     {
-        return ($this->provider ?? config('services.ai.provider')) === 'claude'
-            ? $this->callClaudeAPI($prompt)
-            : $this->callGeminiAPI($prompt);
+        return match ($this->provider ?? config('services.ai.provider')) {
+            'claude' => $this->callClaudeAPI($prompt),
+            'local' => $this->callOpenAiCompatible($prompt),
+            default => $this->callGeminiAPI($prompt),
+        };
+    }
+
+    /** الأنواع التي يطلب توجيهها سطر عنوان (العنوان: أو Title:) */
+    private const TITLED_TYPES = ['summarize', 'improve_format'];
+
+    /**
+     * فحص صيغة مخرج النموذج المحلي قبل الحفظ: النموذج المحلي قد يعتذر ("زودني بالنص")
+     * أو يعيد المدخل كما هو، فيُحفظ ذلك ملخصًا. يُعد فشلًا قابلًا للإعادة (أو للتحويل إلى Gemini).
+     * لا يمس Gemini وClaude.
+     */
+    private function checkLocalOutput(array $response, array $types, ?string $source = null): array
+    {
+        if (! ($response['success'] ?? false) || ($this->provider ?? config('services.ai.provider')) !== 'local') {
+            return $response;
+        }
+        $text = trim($response['text']);
+
+        if ($source !== null && $text === trim($source)) {
+            $error = 'أعاد النموذج المحلي النص دون ترجمة';
+        } elseif (array_intersect($types, self::TITLED_TYPES)
+            // أول سطر: "العنوان:" أو "Title:" أو تسمية مترجمة قصيرة ("Titre :")، مع # أو ** اختياريًا
+            && ! preg_match('/^[#*\s]*[^\n:：]{1,25}[:：]/u', $text)) {
+            $error = 'خرج النموذج المحلي عن الصيغة المطلوبة (لا سطر عنوان)، وربما اعتذر عن المهمة';
+        } else {
+            return $response;
+        }
+
+        Log::warning('Local AI output rejected', ['reason' => $error, 'types' => $types, 'start' => mb_substr($text, 0, 200)]);
+        $this->lastRetryable = true;
+
+        return ['success' => false, 'error' => $error];
+    }
+
+    /**
+     * نموذج محلي بواجهة متوافقة مع OpenAI (Ollama أو LM Studio): POST {base_url}/chat/completions
+     * مباشرة (التطوير)، أو عبر المرحّل حيث يسحب جهاز المعالجة الطلب (الإنتاج). الجواب يُفسَّر بالطريقة نفسها.
+     */
+    private function callOpenAiCompatible(string $prompt): array
+    {
+        $cfg = config('services.local_ai');
+        $mode = LocalAiRelay::mode();
+        if ($mode === null) {
+            return ['success' => false, 'error' => 'النموذج المحلي غير مضبوط (LOCAL_AI_BASE_URL أو LOCAL_AI_RELAY_TOKEN)'];
+        }
+        $payload = [
+            'model' => $cfg['model'],
+            'messages' => [['role' => 'user', 'content' => $this->cleanText($prompt)]],
+            'temperature' => $cfg['temperature'],
+            'max_tokens' => $cfg['max_tokens'],
+            // النماذج التي "تفكر" (Qwen وأمثاله): التفكير يبطئ ولا يحسّن التلخيص والترجمة هنا
+            'reasoning_effort' => 'none',
+            'stream' => false,
+        ];
+
+        if ($mode === 'relay') {
+            $reply = app(LocalAiRelay::class)->send($payload, $cfg['relay_wait'] ?: 780);
+            if ($reply['error'] !== null) {
+                Log::error('Local AI relay error: ' . $reply['error']);
+                $this->lastRetryable = true; // الجهاز مطفأ أو نائم أو Ollama متوقف
+
+                return ['success' => false, 'error' => 'تعذّر الوصول إلى النموذج المحلي: ' . mb_substr($reply['error'], 0, 300)];
+            }
+
+            return $this->interpretLocalReply((int) $reply['status'], (string) $reply['body'], $cfg);
+        }
+
+        try {
+            $request = Http::acceptJson()->timeout($cfg['timeout'] ?: 600)->connectTimeout(10);
+            if (! empty($cfg['api_key'])) {
+                $request = $request->withToken($cfg['api_key']);
+            }
+            $response = $request->post(rtrim($cfg['base_url'], '/') . '/chat/completions', $payload);
+        } catch (\Exception $e) {
+            Log::error('Local AI connection error: ' . $e->getMessage());
+            $this->lastRetryable = true; // الجهاز مطفأ أو الشبكة منقطعة أو انتهت المهلة
+
+            return ['success' => false, 'error' => 'تعذّر الاتصال بالنموذج المحلي: ' . mb_substr($e->getMessage(), 0, 200)];
+        }
+
+        return $this->interpretLocalReply($response->status(), $response->body(), $cfg);
+    }
+
+    /** يفسّر جواب chat/completions (حالة HTTP وجسمه) إلى نص وتوكنات، أو خطأ واضح */
+    private function interpretLocalReply(int $status, string $body, array $cfg): array
+    {
+        $json = json_decode($body, true);
+        $json = is_array($json) ? $json : [];
+        $model = $cfg['model'];
+
+        if ($status < 200 || $status >= 300) {
+            Log::error('Local AI error: ' . mb_substr($body, 0, 1000));
+            $this->lastRetryable = $status === 429 || $status >= 500 || $status === 0;
+            $message = (string) (data_get($json, 'error.message') ?? (is_string($json['error'] ?? null) ? $json['error'] : ''));
+            // Ollama يرفض المدخل الأطول من num_ctx (الكتاب المدموج مثلًا) بدل قصّه
+            if (str_contains(strtolower($message), 'context length')) {
+                $this->lastRetryable = false;
+
+                return ['success' => false, 'error' => "النص أطول من سياق النموذج المحلي ({$cfg['context']} توكن). "
+                    . 'اختر Gemini للمهام على الكتاب كاملًا (معلومات الكتاب، دليل القراءة، الجمهور، مقال الكتاب)، أو عالج كل فصل وحده.'];
+            }
+
+            return ['success' => false, 'error' => $status === 404
+                ? "النموذج {$model} غير موجود على الجهاز المحلي؛ تحقق من LOCAL_AI_MODEL"
+                : 'خطأ من النموذج المحلي (' . $status . '): ' . mb_substr($message, 0, 200)];
+        }
+
+        $input = (int) data_get($json, 'usage.prompt_tokens');
+        $output = (int) data_get($json, 'usage.completion_tokens');
+        $this->usage['input'] += $input;
+        $this->usage['output'] += $output;
+        Log::info('Local AI usage', ['model' => $model, 'input_tokens' => $input, 'output_tokens' => $output]);
+
+        // المدخل الأطول من سياق النموذج يُقص بصمت: نرفض الناتج بدل حفظ ملخص لجزء من الفصل
+        $context = (int) ($cfg['context'] ?? 0);
+        if ($context > 0 && $input + $output >= $context - 16) {
+            return ['success' => false, 'error' => "النص أطول من سياق النموذج المحلي ({$context} توكن) — قسّم الفصل أو كبّر num_ctx"];
+        }
+        if (data_get($json, 'choices.0.finish_reason') === 'length') {
+            return ['success' => false, 'error' => 'النص الناتج تجاوز الحد الأقصى للنموذج المحلي (LOCAL_AI_MAX_TOKENS)'];
+        }
+
+        // بعض النماذج تضع تفكيرها بين <think> في النص نفسه
+        $text = trim(preg_replace('/<think>.*?<\/think>/su', '', (string) data_get($json, 'choices.0.message.content')));
+
+        return $text === ''
+            ? ['success' => false, 'error' => 'لم يُرجع النموذج المحلي أي نص']
+            : ['success' => true, 'text' => $text];
     }
 
     /**
@@ -721,6 +913,14 @@ class AiProcessorService
      */
     private function saveResults($processedText, $processingOptions, $targetLanguage, $bookId, $originalFile)
     {
+        if ($this->captured !== null) {
+            foreach ((array) $processingOptions as $option) {
+                $this->captured[] = ['type' => $option, 'language' => $targetLanguage, 'text' => $processedText];
+            }
+
+            return;
+        }
+
         Log::info('=== SAVE RESULTS START ===', [
             'book_id' => $bookId,
             'processing_options' => $processingOptions,
@@ -1508,6 +1708,10 @@ class AiProcessorService
      */
     private function logProcessingHistory($bookId, $originalFile, $processingOptions, $targetLanguage, $status, $errorMessage = null, $processingTime = null)
     {
+        if ($this->captured !== null) {
+            return; // مقارنة: لا سجل
+        }
+
         // Convert processing options to valid enum values
         $validProcessingTypes = [];
         foreach ($processingOptions as $option) {
