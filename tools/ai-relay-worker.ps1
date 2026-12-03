@@ -44,10 +44,27 @@ function Send-Result([string]$id, [byte[]]$body, [hashtable]$headers) {
     elseif (-not $r.IsSuccessStatusCode) { Write-Log "  sending result failed: HTTP $([int]$r.StatusCode)" }
 }
 
+# Ollama متوقف: لا نسحب طلبات (وإلا فشلت واستهلكت محاولاتها). الموقع يعدّ الجهاز غير متصل فتنتظر المهام.
+function Test-Ollama {
+    try {
+        $r = $ollamaClient.GetAsync("$ollama/v1/models").GetAwaiter().GetResult()
+        return $r.IsSuccessStatusCode
+    } catch { return $false }
+}
+
 Write-Log "Relay worker: $site  ->  $ollama"
 $idleSince = $null
+$ollamaDown = $false
 while ($true) {
     try {
+        if (-not (Test-Ollama)) {
+            if (-not $ollamaDown) { Write-Log "Ollama is not running at $ollama; not taking requests until it starts"; $ollamaDown = $true }
+            $idleSince = $null
+            Start-Sleep -Seconds 15
+            continue
+        }
+        if ($ollamaDown) { Write-Log 'Ollama is back'; $ollamaDown = $false }
+
         $empty = New-Object System.Net.Http.ByteArrayContent(, [byte[]]@())
         $claim = $siteClient.PostAsync("$site/api/ai-relay/claim", $empty).GetAwaiter().GetResult()
         $code = [int]$claim.StatusCode
