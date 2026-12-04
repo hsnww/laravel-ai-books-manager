@@ -66,10 +66,14 @@ class BookCover extends Model
         return $author ? "{$alt} — {$author}" : $alt;
     }
 
-    /** التكلفة التقريبية بالدولار (أسعار Sonnet 5.5: 2$ / 10$ لكل مليون رمز) */
+    /** التكلفة التقريبية بالدولار: Gemini بسعر نموذجه، وClaude بأسعار Sonnet 5.5 (2$ / 10$ لكل مليون رمز) */
     public function cost(): float
     {
-        return ($this->input_tokens * 2 + $this->output_tokens * 10) / 1_000_000;
+        [$in, $out] = $this->source === 'gemini'
+            ? (config('services.ai.prices')[$this->model] ?? config('services.ai.prices.gemini', [0.75, 3.75]))
+            : [2, 10];
+
+        return ($this->input_tokens * $in + $this->output_tokens * $out) / 1_000_000;
     }
 
     /**

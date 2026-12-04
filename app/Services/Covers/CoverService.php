@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * إنشاء غلاف كتاب بلغة محددة: بتصميم Claude أو بتصميم مجاني من لوحات جاهزة،
+ * إنشاء غلاف كتاب بلغة محددة: بتصميم Claude أو Gemini، أو بتصميم مجاني من لوحات جاهزة،
  * ثم رسمه PNG وحفظه (غلاف واحد لكل كتاب ولغة؛ إعادة التصميم تستبدله).
  */
 class CoverService
@@ -19,11 +19,12 @@ class CoverService
         private BookSiteService $site,
         private CoverRenderer $renderer,
         private ClaudeCoverDesigner $claude,
+        private GeminiCoverDesigner $gemini,
     ) {
     }
 
     /**
-     * @param  'claude'|'free'  $source
+     * @param  'claude'|'gemini'|'free'  $source
      */
     public function generate(Book $book, string $language, string $source, ?string $part = null, ?string $note = null): BookCover
     {
@@ -32,8 +33,9 @@ class CoverService
         $original = $this->site->info($book, $own) ?? $info;
         $usage = ['model' => null, 'input_tokens' => 0, 'output_tokens' => 0];
 
-        if ($source === 'claude') {
-            $result = $this->claude->design([
+        if ($source === 'claude' || $source === 'gemini') {
+            $designer = $source === 'claude' ? $this->claude : $this->gemini;
+            $result = $designer->design([
                 'title' => $original?->title ?: $book->book_identify,
                 // العنوان الفرعي الذي حدده المدير: يُترجم ولا يُختصر أو يُستبدل
                 'subtitle' => $info?->language === $language && $info?->subtitle ? $info->subtitle : $original?->subtitle,
@@ -45,7 +47,7 @@ class CoverService
             $design = $result['design'];
             $usage = ['model' => $result['model'], 'input_tokens' => $result['input_tokens'], 'output_tokens' => $result['output_tokens']];
 
-            Log::info('Book cover designed by Claude', ['book' => $book->book_identify, 'language' => $language] + $usage);
+            Log::info('Book cover designed by AI', ['source' => $source, 'book' => $book->book_identify, 'language' => $language] + $usage);
         } else {
             // مجاني: ألوان ثابتة لكل كتاب من لوحات جاهزة، والنصوص من معلومات الكتاب بهذه اللغة إن وُجدت
             $design = CoverPalettes::forKey($book->book_identify) + [
@@ -65,7 +67,7 @@ class CoverService
     }
 
     /**
-     * إعادة رسم غلاف محفوظ بتصميمه دون استدعاء Claude (تعديل يدوي، أو تحديث اسم الملف ونسخة WebP
+     * إعادة رسم غلاف محفوظ بتصميمه دون استدعاء الذكاء الاصطناعي (تعديل يدوي، أو تحديث اسم الملف ونسخة WebP
      * بعد تغيير طريقة التسمية)
      */
     public function rerender(BookCover $cover, array $changes = []): BookCover

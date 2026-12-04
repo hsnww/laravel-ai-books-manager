@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use RuntimeException;
 
-/** صفحة أغلفة الكتاب: غلاف لكل لغة، بتصميم Claude أو بتصميم مجاني */
+/** صفحة أغلفة الكتاب: غلاف لكل لغة، بتصميم Claude أو Gemini أو بتصميم مجاني */
 class BookCoverController extends Controller
 {
     public function __construct(private BookSiteService $site, private CoverService $covers)
@@ -35,6 +35,7 @@ class BookCoverController extends Controller
             'defaultLanguage' => $own,
             'covers' => $book->covers()->orderBy('id')->get()->map(fn (BookCover $c) => $this->present($c)),
             'claudeReady' => (bool) config('services.anthropic.api_key'),
+            'geminiReady' => (bool) config('services.gemini.api_key'),
         ]);
     }
 
@@ -44,13 +45,16 @@ class BookCoverController extends Controller
 
         $data = $request->validate([
             'language' => ['required', Rule::in(array_keys($this->site->knownLanguages()))],
-            'source' => ['required', Rule::in(['claude', 'free'])],
+            'source' => ['required', Rule::in(['claude', 'gemini', 'free'])],
             'part' => ['nullable', 'string', 'max:40'],
             'note' => ['nullable', 'string', 'max:300'],
         ]);
 
         if ($data['source'] === 'claude' && ! config('services.anthropic.api_key')) {
             return response()->json(['message' => __('ANTHROPIC_API_KEY is not set')], 422);
+        }
+        if ($data['source'] === 'gemini' && ! config('services.gemini.api_key')) {
+            return response()->json(['message' => 'GEMINI_API_KEY is not set'], 422);
         }
 
         try {
@@ -78,7 +82,7 @@ class BookCoverController extends Controller
             'native' => $this->site->nativeName($c->language),
             'url' => $c->url(),
             'source' => $c->source,
-            'cost' => $c->source === 'claude' ? number_format($c->cost() * 100, 2) : null,
+            'cost' => $c->source !== 'free' ? number_format($c->cost() * 100, 2) : null,
             'title' => $c->design['title'] ?? '',
             'alt' => $c->alt(),
             'updated' => $c->updated_at?->diffForHumans(),

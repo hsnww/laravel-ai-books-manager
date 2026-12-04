@@ -16,7 +16,7 @@ use RuntimeException;
 class GenerateCovers extends Command
 {
     protected $signature = 'covers:generate
-        {--source=free : claude أو free}
+        {--source=free : claude أو gemini أو free}
         {--language= : لغة الغلاف (Arabic, English...)؛ الافتراضي لغة كل كتاب الأصلية}
         {--book=* : معرّف كتاب محدد (book_identify)، يمكن تكراره}
         {--missing : تخطي الكتب التي لها غلاف بهذه اللغة}';
@@ -26,8 +26,8 @@ class GenerateCovers extends Command
     public function handle(BookSiteService $site, CoverService $covers): int
     {
         $source = $this->option('source');
-        if (! in_array($source, ['claude', 'free'], true)) {
-            $this->error('--source must be claude or free');
+        if (! in_array($source, ['claude', 'gemini', 'free'], true)) {
+            $this->error('--source must be claude, gemini or free');
 
             return self::FAILURE;
         }
@@ -49,7 +49,7 @@ class GenerateCovers extends Command
             try {
                 $cover = $covers->generate($book, $language, $source);
                 $done++;
-                $this->line(sprintf('✓ %s [%s] %s', $book->book_identify, $language, $cover->source === 'claude' ? sprintf('%.2f¢', $cover->cost() * 100) : 'free'));
+                $this->line(sprintf('✓ %s [%s] %s', $book->book_identify, $language, $cover->source !== 'free' ? sprintf('%.2f¢', $cover->cost() * 100) : 'free'));
             } catch (RuntimeException $e) {
                 $failed++;
                 $this->warn(sprintf('✗ %s [%s] %s', $book->book_identify, $language, $e->getMessage()));

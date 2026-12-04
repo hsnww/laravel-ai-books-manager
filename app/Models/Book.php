@@ -143,7 +143,8 @@ class Book extends Model
     }
 
     /**
-     * الغلاف المناسب للعرض: بلغة المحتوى المطلوبة، ثم بلغة الكتاب الأصلية، ثم أي غلاف.
+     * الغلاف المناسب للعرض: بلغة المحتوى المطلوبة، ثم الإنجليزي (أقرب لغة يفهمها قارئ لغة بلا غلاف)،
+     * ثم بلغة الكتاب الأصلية، ثم أي غلاف.
      * يستعمل العلاقة المحمّلة مسبقًا إن وُجدت (صفحة المكتبة تحمّلها دفعة واحدة).
      */
     public function coverFor(?string $language, ?string $ownLanguage = null): ?BookCover
@@ -151,6 +152,7 @@ class Book extends Model
         $covers = $this->relationLoaded('covers') ? $this->covers : $this->covers()->get();
 
         return $covers->firstWhere('language', $language)
+            ?? $covers->firstWhere('language', 'English')
             ?? $covers->firstWhere('language', $ownLanguage)
             ?? $covers->sortBy('id')->first();
     }
