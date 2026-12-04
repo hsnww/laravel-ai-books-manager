@@ -34,6 +34,15 @@
                 <i class="fas fa-book-open"></i>{{ __('Library') }}
             </a>
             @if ($isAdmin)
+                @php $queued = \App\Http\Controllers\ProcessingQueueController::activeCount(); @endphp
+                <a href="{{ route('processing-queue') }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white ring-1 ring-stone-300 text-stone-700 hover:bg-stone-50">
+                    <i class="fas fa-list-ol"></i>{{ __('Processing queue') }}
+                    @if ($queued)
+                        <span class="px-2 rounded-full bg-blue-600 text-white text-xs tabular-nums">{{ $queued }}</span>
+                    @endif
+                </a>
+            @endif
+            @if ($isAdmin)
                 <a href="{{ route('filament.admin.pages.dashboard') }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-800 text-white hover:bg-stone-900">
                     <i class="fas fa-user-shield"></i>{{ __('Site administration') }}
                 </a>

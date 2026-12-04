@@ -75,6 +75,9 @@ Route::prefix('book-covers')->middleware(['auth', 'can:manage-books'])->controll
 
 // سلاسل تغريدات X (أداة تسويق لمن يدير الكتب)
 // المعالجة الدفعية: أنواع × لغات في طابور الخلفية
+// طابور المعالجة لكل الكتب: ما ينتظر وما يُعالج الآن
+Route::get('/processing-queue', App\Http\Controllers\ProcessingQueueController::class)->middleware(['auth', 'can:manage-books'])->name('processing-queue');
+
 Route::prefix('book-batch')->middleware(['auth', 'can:manage-books'])->controller(App\Http\Controllers\BookBatchController::class)->group(function () {
     Route::get('/{bookIdentify}', 'show')->name('book-batch.show');
     Route::post('/{bookIdentify}/estimate', 'estimate')->name('book-batch.estimate');

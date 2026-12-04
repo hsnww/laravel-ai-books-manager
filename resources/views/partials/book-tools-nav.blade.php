@@ -50,8 +50,17 @@
         </a>
     @endforeach
 
+    @php $queued = \App\Http\Controllers\ProcessingQueueController::activeCount(); @endphp
+    <a href="{{ route('processing-queue') }}"
+       class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 ms-auto">
+        <i class="fas fa-list-ol text-gray-500"></i>{{ __('Processing queue') }}
+        @if ($queued)
+            <span class="min-w-5 px-1.5 rounded-full bg-blue-600 text-white text-xs tabular-nums text-center">{{ $queued }}</span>
+        @endif
+    </a>
+
     <a href="{{ route('dashboard') }}"
-       class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gray-700 text-white hover:bg-gray-800 ms-auto">
+       class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gray-700 text-white hover:bg-gray-800">
         <i class="fas fa-th-large"></i>{{ __('Dashboard') }}
     </a>
 </nav>

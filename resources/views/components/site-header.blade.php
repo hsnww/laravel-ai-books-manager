@@ -66,6 +66,9 @@
                     <div x-show="open === 'user'" x-cloak x-transition.origin.top class="{{ $menu }}">
                         <a href="{{ route('profile.edit') }}" class="{{ $item }}"><i class="fas fa-user w-4 text-stone-400"></i>{{ __('Profile') }}</a>
                         <a href="{{ route('dashboard') }}" class="{{ $item }} {{ $active === 'dashboard' ? 'font-semibold text-blue-700' : '' }}"><i class="fas fa-th-large w-4 text-stone-400"></i>{{ __('Dashboard') }}</a>
+                        @can('manage-books')
+                            <a href="{{ route('processing-queue') }}" class="{{ $item }}"><i class="fas fa-list-ol w-4 text-stone-400"></i>{{ __('Processing queue') }}</a>
+                        @endcan
                         <form method="POST" action="{{ route('logout') }}" class="border-t border-stone-100 mt-1 pt-1">
                             @csrf
                             <button type="submit" class="w-full flex items-center gap-2 px-4 py-2 text-red-600 hover:bg-red-50"><i class="fas fa-sign-out-alt w-4"></i>{{ __('Log Out') }}</button>

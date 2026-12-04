@@ -32,6 +32,24 @@
         <p class="mt-1 text-sm text-stone-600 leading-relaxed">{{ __('Choose the outputs and languages; they are processed in the background, so you can close this page. Outputs are produced once from the book text in the primary language, then translated into the other languages.') }}</p>
     </header>
 
+    @php $activeRuns = $runs->filter->isActive(); @endphp
+    @if ($activeRuns->isNotEmpty())
+        <section class="mb-5 rounded-xl bg-blue-50 ring-1 ring-blue-200 p-4 text-sm text-blue-900">
+            <p class="font-semibold"><i class="fas fa-spinner fa-spin me-1.5"></i>{{ __('This book has runs in progress') }}</p>
+            <ul class="mt-2 space-y-1">
+                @foreach ($activeRuns as $r)
+                    <li>
+                        <a href="{{ route('book-batch.run', [$book->book_identify, $r->id]) }}" class="underline hover:no-underline">
+                            {{ __('Run') }} #{{ $r->id }} · {{ $providers[$r->provider]['label'] ?? $r->provider }} · {{ $r->created_at->format('m-d H:i') }}
+                        </a>
+                        <span class="tabular-nums text-blue-800/80">— {{ __('Done') }} {{ $r->tasks_done }}/{{ $r->tasks_total - $r->tasks_skipped }}</span>
+                    </li>
+                @endforeach
+            </ul>
+            <a href="{{ route('processing-queue') }}" class="mt-2 inline-block text-xs underline hover:no-underline">{{ __('Open the processing queue for all books') }}</a>
+        </section>
+    @endif
+
     <div class="grid gap-5 lg:grid-cols-[1fr_20rem]">
         <div class="space-y-5">
             {{-- الأنواع --}}
