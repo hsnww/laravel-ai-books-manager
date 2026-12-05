@@ -52,6 +52,22 @@ class AiProcessorService
      */
     private ?array $captured = null;
 
+    /** معاملات تُضاف إلى طلب النموذج المحلي (حد المخرج لكل جزء، عقوبة التكرار عند الإعادة) */
+    private array $localOverrides = [];
+
+    /**
+     * النموذج المحلي والأنواع التي تعيد النص كاملًا (التحسين والترجمة الكاملة وترجماتهما):
+     * الناتج الطويل دفعة واحدة يدخل النموذج الصغير في حلقة تكرار، فيُقسّم الفصل إلى أجزاء
+     * تُعالج واحدًا واحدًا ثم تُجمع.
+     */
+    public const LOCAL_SPLIT_TYPES = ['enhance', 'translate'];
+
+    /** طول الجزء التقريبي بالحروف */
+    public const LOCAL_PART_CHARS = 9000;
+
+    /** أقصى عدد للأجزاء: المهمة كلها يجب أن تنتهي في مهلة العامل */
+    public const LOCAL_MAX_PARTS = 8;
+
     public function __construct()
     {
         $this->apiKey = config('services.gemini.api_key');
@@ -263,11 +279,9 @@ class AiProcessorService
                 'processing_options' => $processingOptions
             ]);
             
-            // Add the original text to the prompt
-            $finalPrompt = $prompt . "\n\nالنص الأصلي:\n" . $originalText;
-            
-            // Call the configured AI provider (AI_PROVIDER)
-            $response = $this->checkLocalOutput($this->callAiModel($finalPrompt), $processingOptions);
+            // النص الأصلي بعد التوجيه (أو جزء منه، للنموذج المحلي والنص الطويل)
+            $response = $this->checkLocalOutput($this->callOnText($originalText, $processingOptions,
+                fn (string $part, int $i, int $n) => $prompt . self::partNote($i, $n) . "\n\nالنص الأصلي:\n" . $part), $processingOptions);
             
             if ($response['success']) {
                 Log::info('AI API call successful', [
@@ -520,7 +534,7 @@ class AiProcessorService
         $format = $type === 'extract_info'
             ? "The text has the book title on the first line, the author on the second line, then a summary. Keep exactly this format. Use the book's well-known published title in {$language} if one exists, and the conventional spelling of the author's name.\n"
             : '';
-        $prompt = <<<PROMPT
+        $prompt = fn (string $part, int $i, int $n) => <<<PROMPT
         Translate the following text from {$fromLanguage} into {$language}.
         {$format}- Keep exactly the same structure: headings, lists, numbering, paragraphs, line breaks and emphasis.
         - If the first line starts with "Title:", keep the word "Title:" exactly as written (in English) and translate only the title after it.
@@ -528,15 +542,15 @@ class AiProcessorService
         - Keep separator lines (such as --- or numbering like 1/ 2/) as they are.
         - If a line starts with a label such as "Keywords:" or "الكلمات المفتاحية:", translate the label and the keywords.
         - Use the conventional spelling of names in {$language}. Translate faithfully; add nothing and leave nothing out.
-        - Reply with the translation only, no notes.
+        - Reply with the translation only, no notes.{$this->partNoteFor($i, $n)}
 
         TEXT:
-        {$sourceText}
+        {$part}
         PROMPT;
 
         $this->lowThinking = true;
         try {
-            $response = $this->checkLocalOutput($this->callAiModel($prompt), [$type], $sourceText);
+            $response = $this->checkLocalOutput($this->callOnText($sourceText, [$type], $prompt), [$type], $sourceText);
         } finally {
             $this->lowThinking = false;
         }
@@ -643,6 +657,182 @@ class AiProcessorService
     }
 
     /**
+     * يرسل النص مع توجيهه. للنموذج المحلي وأنواع النص الكامل: النص الطويل يُقسّم على حدود الفقرات،
+     * وكل جزء بطلب، ثم تُجمع الأجزاء بالترتيب. وكل ناتج يُفحص من التكرار.
+     * $prompt(جزء النص، رقمه، عدد الأجزاء) يبني التوجيه؛ لجزء واحد يطابق التوجيه المعتاد تمامًا.
+     */
+    private function callOnText(string $text, array $types, \Closure $prompt): array
+    {
+        $local = ($this->provider ?? config('services.ai.provider')) === 'local';
+        if (! $local || ! array_intersect($types, self::LOCAL_SPLIT_TYPES)) {
+            return $this->callAiModel($prompt($text, 1, 1));
+        }
+
+        $parts = self::splitText($text, self::LOCAL_PART_CHARS);
+        $n = count($parts);
+        if ($n > self::LOCAL_MAX_PARTS) {
+            return ['success' => false, 'error' => 'الفصل أطول من أن يعالجه النموذج المحلي (' . number_format(mb_strlen($text))
+                . ' حرف، والحد نحو ' . number_format(self::LOCAL_MAX_PARTS * self::LOCAL_PART_CHARS) . '): عالجه بـ Gemini أو قسّمه'];
+        }
+
+        $out = [];
+        foreach ($parts as $i => $part) {
+            $response = $this->callLocalPart($prompt($part, $i + 1, $n), $part);
+            if (! $response['success']) {
+                return $n === 1 ? $response : ['success' => false, 'error' => 'الجزء ' . ($i + 1) . ' من ' . $n . ': ' . $response['error']];
+            }
+            // الأجزاء التالية امتداد للفصل: لا سطر عنوان فيها وإن كتبه النموذج
+            $out[] = $i === 0 ? $response['text'] : preg_replace('/^\s*[#*]*\s*(Title|العنوان)\s*[:：][^\n]*\n*/iu', '', $response['text'], 1);
+        }
+
+        return ['success' => true, 'text' => implode("\n\n", $out)];
+    }
+
+    /**
+     * جزء واحد بالنموذج المحلي: حد المخرج على قدر الجزء (فالحلقة تتوقف مبكرًا بدل أن تستهلك الحد كله)،
+     * وإن كرر النموذج نفسه أو بلغ الحد يُعاد الجزء مرة بعقوبة تكرار.
+     */
+    private function callLocalPart(string $prompt, string $part): array
+    {
+        $limit = (int) config('services.local_ai.max_tokens') ?: 8000;
+        // نحو 2.65 حرف عربي للتوكن؛ الترجمة قد تطول (الأردية أكثر توكنات)، فالحد ضعف تقدير المدخل تقريبًا
+        $cap = min($limit, max(2048, (int) ceil(mb_strlen($part) / 1.4)));
+
+        $response = ['success' => false, 'error' => ''];
+        foreach ([[], ['frequency_penalty' => 0.4, 'presence_penalty' => 0.2]] as $attempt => $extra) {
+            $this->localOverrides = ['max_tokens' => $cap] + $extra;
+            try {
+                $response = $this->callAiModel($prompt);
+            } finally {
+                $this->localOverrides = [];
+            }
+
+            if ($response['success'] && ($loop = self::repetition($response['text'], $part))) {
+                Log::warning('Local AI repetition', ['reason' => $loop, 'attempt' => $attempt + 1, 'tail' => mb_substr($response['text'], -200)]);
+                $response = ['success' => false, 'error' => $loop];
+            } elseif ($response['success'] || empty($response['truncated'])) {
+                return $response; // نجح، أو خطأ آخر (اتصال، سياق...) لا تفيده الإعادة هنا
+            } else {
+                $response['error'] = 'دخل النموذج المحلي في حلقة تكرار (بلغ حد المخرج)';
+            }
+        }
+
+        $this->lastRetryable = true;
+
+        return $response;
+    }
+
+    /** تنبيه للنموذج حين يكون النص جزءًا من فصل؛ فارغ لنص كامل (فلا يتغير التوجيه المعتاد) */
+    private static function partNote(int $i, int $n): string
+    {
+        if ($n <= 1) {
+            return '';
+        }
+
+        return "\n\nملاحظة: هذا هو الجزء {$i} من {$n} من الفصل نفسه. عالج هذا الجزء وحده كاملًا دون اختصار."
+            . ($i > 1 ? ' لا تكتب سطر عنوان ولا مقدمة ولا خاتمة؛ ابدأ مباشرة بالنص، فهو تكملة لما قبله.' : '');
+    }
+
+    private function partNoteFor(int $i, int $n): string
+    {
+        if ($n <= 1) {
+            return '';
+        }
+
+        return "\n- This is part {$i} of {$n} of the same chapter. Translate this part completely."
+            . ($i > 1 ? ' It continues the previous part: do not add a title line, introduction or conclusion.' : '');
+    }
+
+    /**
+     * يقسم النص على حدود الفقرات إلى أجزاء متقاربة لا يتجاوز كل منها $size تقريبًا.
+     * الفقرة الأطول من الحد تُقسم على حدود الجمل.
+     *
+     * @return list<string>
+     */
+    public static function splitText(string $text, int $size): array
+    {
+        $text = trim($text);
+        $length = mb_strlen($text);
+        if ($length <= (int) ($size * 1.2)) {
+            return [$text];
+        }
+        $target = (int) ceil($length / (int) ceil($length / $size)); // أجزاء متساوية تقريبًا
+
+        // قطع بفاصلها قبلها: الفقرات بسطر جديد، وجمل الفقرة الطويلة بمسافة
+        $pieces = [];
+        foreach (preg_split('/
+/u', $text) as $paragraph) {
+            if (mb_strlen($paragraph) <= $target) {
+                $pieces[] = ["
+", $paragraph];
+                continue;
+            }
+            $sep = "
+";
+            foreach (preg_split('/(?<=[.!?؟۔…])\s+/u', $paragraph) as $sentence) {
+                while (mb_strlen($sentence) > $target) { // جملة بلا علامات ترقيم
+                    $pieces[] = [$sep, mb_substr($sentence, 0, $target)];
+                    $sentence = mb_substr($sentence, $target);
+                    $sep = ' ';
+                }
+                $pieces[] = [$sep, $sentence];
+                $sep = ' ';
+            }
+        }
+
+        $parts = [];
+        $current = '';
+        foreach ($pieces as [$sep, $piece]) {
+            if ($current !== '' && mb_strlen($current) + mb_strlen($piece) + 1 > $target) {
+                $parts[] = trim($current);
+                $current = $piece;
+            } else {
+                $current = $current === '' ? $piece : $current . $sep . $piece;
+            }
+        }
+        if (trim($current) !== '') {
+            $parts[] = trim($current);
+        }
+
+        return $parts;
+    }
+
+    /**
+     * علامات حلقة التكرار في ناتج النموذج المحلي، أو null إن بدا سليمًا:
+     * عبارة تتكرر متتالية، أو جملة طويلة تتكرر مرات، أو ناتج أطول من مدخله بكثير.
+     */
+    public static function repetition(string $output, string $input): ?string
+    {
+        $out = mb_strlen($output);
+        if ($out > 2000 && $out > 2.5 * max(1, mb_strlen($input))) {
+            return 'الناتج أطول من المدخل بكثير: دخل النموذج المحلي في حلقة تكرار على الأرجح';
+        }
+        if (preg_match('/(.{6,120}?)(?:\s*\1){5,}/su', $output)) {
+            return 'كرر النموذج المحلي العبارة نفسها متتالية (حلقة تكرار)';
+        }
+        // جمل طويلة مكررة: نسبة كبيرة من النص (مقاطع أُعيدت)، أو جملة واحدة مرات كثيرة. تكرار قليل
+        // طبيعي في الروايات ("صاحت فلانة." أربع مرات)، ويُقارن بتكرار المدخل نفسه (نص PDF قد يتكرر فيه شيء)
+        [$ratio, $most] = self::duplicateSentences($output);
+        if ($ratio > self::duplicateSentences($input)[0] + 0.15 || $most >= 8) {
+            return 'كرر النموذج المحلي الجمل نفسها مرات (حلقة تكرار)';
+        }
+
+        return null;
+    }
+
+    /** نسبة الجمل الطويلة المكررة في النص، وأكثر عدد تكررت به جملة واحدة */
+    private static function duplicateSentences(string $text): array
+    {
+        $sentences = array_filter(array_map('trim', preg_split('/(?<=[.!?؟۔])\s+|\n+/u', $text)), fn ($s) => mb_strlen($s) >= 30);
+        if (count($sentences) < 8) {
+            return [0.0, 0];
+        }
+        $counts = array_count_values($sentences);
+
+        return [(count($sentences) - count($counts)) / count($sentences), max($counts)];
+    }
+
+    /**
      * نموذج محلي بواجهة متوافقة مع OpenAI (Ollama أو LM Studio): POST {base_url}/chat/completions
      * مباشرة (التطوير)، أو عبر المرحّل حيث يسحب جهاز المعالجة الطلب (الإنتاج). الجواب يُفسَّر بالطريقة نفسها.
      */
@@ -662,6 +852,7 @@ class AiProcessorService
             'reasoning_effort' => 'none',
             'stream' => false,
         ];
+        $payload = array_merge($payload, $this->localOverrides);
 
         if ($mode === 'relay') {
             $reply = app(LocalAiRelay::class)->send($payload, $cfg['relay_wait'] ?: 780);
@@ -727,7 +918,7 @@ class AiProcessorService
             return ['success' => false, 'error' => "النص أطول من سياق النموذج المحلي ({$context} توكن) — قسّم الفصل أو كبّر num_ctx"];
         }
         if (data_get($json, 'choices.0.finish_reason') === 'length') {
-            return ['success' => false, 'error' => 'النص الناتج تجاوز الحد الأقصى للنموذج المحلي (LOCAL_AI_MAX_TOKENS)'];
+            return ['success' => false, 'truncated' => true, 'error' => 'النص الناتج تجاوز الحد الأقصى للنموذج المحلي (LOCAL_AI_MAX_TOKENS)'];
         }
 
         // بعض النماذج تضع تفكيرها بين <think> في النص نفسه

@@ -169,6 +169,117 @@ class LocalAiProviderTest extends TestCase
         $this->assertSame(['pending'], $run->tasks()->where('original_file', '0002_فصل.txt')->pluck('status')->unique()->values()->all());
     }
 
+    /** فصل طويل من فقرات مرقمة (لمعرفة موضع كل فقرة بعد التقسيم) */
+    private function longChapter(int $paragraphs = 40): string
+    {
+        // جمل مختلفة (لا تُعد تكرارًا)
+        return implode("
+", array_map(fn ($i) => "فقرة {$i}: " . implode(' ', array_map(
+            fn ($j) => "الجملة {$j} من الفقرة {$i} تروي جانبًا آخر من أحداث الفصل.", range(1, 12))), range(1, $paragraphs)));
+    }
+
+    public function test_long_text_is_split_on_paragraphs_in_even_parts(): void
+    {
+        $text = $this->longChapter();
+        $parts = AiProcessorService::splitText($text, 9000);
+
+        $this->assertGreaterThan(1, count($parts));
+        $this->assertLessThanOrEqual(9000, max(array_map('mb_strlen', $parts)));
+        $this->assertSame($text, implode("
+", $parts)); // لا شيء ضاع ولا انقسمت فقرة
+        $this->assertSame([$short = "فقرة قصيرة
+وأخرى"], AiProcessorService::splitText($short, 9000));
+
+        // فقرة واحدة طويلة: تُقسم على حدود الجمل
+        $paragraph = str_repeat('جملة كاملة تنتهي بنقطة. ', 1200);
+        $pieces = AiProcessorService::splitText($paragraph, 9000);
+        $this->assertGreaterThan(1, count($pieces));
+        $this->assertTrue(collect($pieces)->every(fn ($p) => str_ends_with($p, '.')));
+    }
+
+    public function test_long_chapter_is_enhanced_part_by_part_and_joined(): void
+    {
+        \App\Models\Book::create(['book_identify' => 'longbook', 'book_language' => 'ar']);
+        $text = $this->longChapter();
+        $n = count(AiProcessorService::splitText($text, AiProcessorService::LOCAL_PART_CHARS));
+        $replies = Http::sequence()->push($this->reply("العنوان: عنوان الفصل
+الجزء الأول المحسّن"));
+        for ($i = 2; $i <= $n; $i++) {
+            $replies->push($this->reply("العنوان: عنوان مكرر
+الجزء {$i} المحسّن")); // يكتب العنوان رغم التنبيه
+        }
+        Http::fake(['*' => $replies]);
+
+        $ai = app(AiProcessorService::class)->useProvider('local')->captureOnly();
+        $result = $ai->runTask($text, 'enhance', 'Arabic', 'longbook', 'f.txt');
+
+        $this->assertTrue($result['success'], (string) $result['error']);
+        $saved = $ai->takeCaptured()[0]['text'];
+        $this->assertStringStartsWith('العنوان: عنوان الفصل', $saved);
+        $this->assertStringContainsString("الجزء {$n} المحسّن", $saved);
+        $this->assertStringNotContainsString('عنوان مكرر', $saved);
+        Http::assertSentCount($n);
+        $prompts = Http::recorded()->map(fn ($pair) => $pair[0]->data());
+        $this->assertStringContainsString("الجزء 1 من {$n}", $prompts[0]['messages'][0]['content']);
+        $this->assertStringContainsString('فقرة 1:', $prompts[0]['messages'][0]['content']);
+        $this->assertStringContainsString('لا تكتب سطر عنوان', $prompts[1]['messages'][0]['content']);
+        $this->assertStringContainsString('فقرة 40:', $prompts[$n - 1]['messages'][0]['content']);
+        $this->assertTrue($prompts->every(fn ($p) => $p['max_tokens'] < 8000)); // حد على قدر الجزء
+    }
+
+    public function test_a_looping_part_is_retried_with_a_repetition_penalty(): void
+    {
+        \App\Models\Book::create(['book_identify' => 'loopbook', 'book_language' => 'ar']);
+        Http::fake(['*' => Http::sequence()
+            ->push($this->reply('Title: Глава ' . str_repeat('вот что я сделаю: ', 60)))
+            ->push($this->reply("Title: Глава
+
+Переведённый текст главы."))]);
+
+        $ai = app(AiProcessorService::class)->useProvider('local')->captureOnly();
+        $result = $ai->translateTask("Title: فصل
+
+نص الفصل المحسن.", 'enhance', 'Arabic', 'Russian', 'loopbook', 'f.txt');
+
+        $this->assertTrue($result['success'], (string) $result['error']);
+        $this->assertStringContainsString('Переведённый', $ai->takeCaptured()[0]['text']);
+        $requests = Http::recorded()->map(fn ($pair) => $pair[0]->data());
+        $this->assertArrayNotHasKey('frequency_penalty', $requests[0]);
+        $this->assertSame(0.4, $requests[1]['frequency_penalty']);
+    }
+
+    public function test_repeated_loops_and_overlong_chapters_fail_clearly(): void
+    {
+        \App\Models\Book::create(['book_identify' => 'loopbook', 'book_language' => 'ar']);
+        Http::fake(['*' => Http::response($this->reply('نص', 100, 5000, 'length'))]);
+        $ai = app(AiProcessorService::class)->useProvider('local')->captureOnly();
+
+        $looping = $ai->runTask('نص قصير يُحسَّن', 'enhance', 'Arabic', 'loopbook', 'f.txt');
+        $this->assertFalse($looping['success']);
+        $this->assertTrue($looping['retryable']);
+        $this->assertStringContainsString('حلقة تكرار', $looping['error']);
+        Http::assertSentCount(2);
+
+        $huge = $ai->runTask($this->longChapter(200), 'enhance', 'Arabic', 'loopbook', 'f.txt');
+        $this->assertStringContainsString('Gemini', $huge['error']);
+        Http::assertSentCount(2); // لم يُرسل شيء
+    }
+
+    public function test_repetition_is_detected_without_flagging_normal_text(): void
+    {
+        $normal = $this->longChapter(5);
+        $this->assertNull(AiProcessorService::repetition('مرحبا. مرحبا بك في الكتاب. ' . $normal, $normal));
+        $this->assertNotNull(AiProcessorService::repetition(str_repeat('вот что я сделаю: ', 30), 'نص'));
+        $sentence = 'Натуру же не допускают, натуру отвергают, на натуру не полагаются! ';
+        // مقاطع أُعيدت: نسبة كبيرة من الجمل مكررة، أو جملة واحدة مرات كثيرة
+        $this->assertNotNull(AiProcessorService::repetition($normal . "\n" . $normal, $normal));
+        $this->assertNotNull(AiProcessorService::repetition($normal . str_repeat("\n{$sentence}Любимая фраза!", 9), $normal));
+        // تكرار قليل طبيعي في الرواية، أو تكرار موجود في المدخل نفسه: لا يُعد حلقة
+        $this->assertNull(AiProcessorService::repetition($normal . str_repeat("\n— вскрикнула Пульхерия Александровна громко и долго.", 4), $normal));
+        $this->assertNull(AiProcessorService::repetition($normal . "\n" . $normal, $normal . "\n" . $normal));
+        $this->assertNotNull(AiProcessorService::repetition(str_repeat('ب', 9000), str_repeat('ا', 3000)));
+    }
+
     public function test_local_runs_are_free(): void
     {
         $this->assertSame(0.0, (float) BatchPlanner::cost('local', 1_000_000, 1_000_000));

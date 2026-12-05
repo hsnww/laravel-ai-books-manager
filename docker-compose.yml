@@ -64,7 +64,7 @@ services:
     image: ai-books-manager:latest
     env_file: .env
     environment: *app-env
-    command: ["php", "/var/www/html/artisan", "queue:work", "--queue=ai-local", "--tries=6", "--timeout=900"]
+    command: ["php", "/var/www/html/artisan", "queue:work", "--queue=ai-local", "--tries=6", "--timeout=1800"]
     stop_signal: SIGTERM
     stop_grace_period: 15m
     healthcheck:

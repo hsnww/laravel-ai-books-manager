@@ -24,7 +24,7 @@ class ProcessTaskJob implements ShouldQueue
     /** محاولات المهمة نفسها (إعادة الإرسال بعد خطأ مؤقت تُحتسب محاولة) */
     public int $tries = 6;
 
-    public int $timeout = 900;
+    public int $timeout = 1800; // أقل من retry_after (1900): الفصل الطويل بالنموذج المحلي عدة طلبات
 
     /** تأخير إعادة المحاولة بالثواني بعد خطأ مؤقت */
     private const BACKOFF = [30, 60, 120, 300, 600];
