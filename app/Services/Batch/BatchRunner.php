@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * يدير التشغيلة: يرسل المهام الجاهزة إلى الطابور، وينفذ المهمة، ويحدّث العدّادات والتكلفة.
  * المهمة جاهزة حين:
- *   - مصدرها (للترجمة) منجز أو متخطى لوجوده،
+ *   - مصدرها (للترجمة) منجز أو متخطى لوجوده، أو فشل وله نسخة محفوظة من معالجة سابقة،
  *   - ولمهام "من الملخصات": انتهت كل ملخصات اللغة الأساسية في التشغيلة.
  */
 class BatchRunner
@@ -46,11 +46,12 @@ class BatchRunner
             $ready = [];
             foreach ($tasks->where('status', 'pending') as $task) {
                 $source = $task->depends_on ? $tasks->get($task->depends_on) : null;
-                if ($source && in_array($source->status, ['failed', 'cancelled'], true)) {
+                // فشل المصدر في هذه التشغيلة ولا نسخة محفوظة منه من قبل: لا شيء يُترجم
+                if ($source && in_array($source->status, ['failed', 'cancelled'], true) && ! $this->hasSavedSource($run, $task)) {
                     $task->update(['status' => 'failed', 'error' => __('The source output failed, so it could not be translated.'), 'finished_at' => now()]);
                     continue;
                 }
-                if ($source && ! in_array($source->status, ['done', 'skipped'], true)) {
+                if ($source && ! in_array($source->status, ['done', 'skipped', 'failed', 'cancelled'], true)) {
                     continue;
                 }
                 if ($task->input_kind === 'summaries' && $summariesPending) {
@@ -141,6 +142,21 @@ class BatchRunner
     {
         $run->update(['status' => 'cancelled']);
         $this->advance($run);
+    }
+
+    /** للمهمة المترجمة: مُخرج أساسي محفوظ من معالجة سابقة (فتُترجم منه وإن فشلت إعادة توليده الآن) */
+    private function hasSavedSource(ProcessingRun $run, ProcessingTask $task): bool
+    {
+        if ($task->input_kind !== 'translate_of') {
+            return false;
+        }
+        try {
+            $this->inputs->primaryOutput($run->book, $task->type, $task->original_file, $run->primary_language);
+
+            return true;
+        } catch (\RuntimeException) {
+            return false;
+        }
     }
 
     private function refreshCounters(ProcessingRun $run): void

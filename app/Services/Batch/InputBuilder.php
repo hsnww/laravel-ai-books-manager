@@ -31,6 +31,9 @@ class InputBuilder
         'x_thread' => 'x_thread', 'reading_guide' => 'reading_guide', 'audience' => 'audience', 'glossary' => 'glossary',
     ];
 
+    /** أنواع مُخرجها للكتاب كله (اسم ملفها merged_files_...) */
+    public const BOOK_LEVEL_TYPES = ['audience', 'reading_guide', 'book_article'];
+
     public function __construct(private ChapterFilesService $files, private BookSiteService $site)
     {
     }
@@ -129,11 +132,21 @@ class InputBuilder
         }
 
         [$table, $column, $langColumn, $extraType] = BookOutputsService::KINDS[self::OUTPUT_KIND[$type]];
-        $row = DB::table($table)->where('book_id', $book->id)->where('original_file', $file)
+        $find = fn ($match, $accept) => DB::table($table)->where('book_id', $book->id)->where($match)
             ->when($extraType, fn ($q) => $q->where('type', $extraType))
             ->orderByDesc('id')
-            ->get([$column, $langColumn, 'title'])
-            ->first(fn ($r) => $this->site->normalizeLanguage($r->{$langColumn}) === $language);
+            ->get([$column, $langColumn, 'title', 'original_file'])
+            ->first(fn ($r) => $this->site->normalizeLanguage($r->{$langColumn}) === $language
+                && trim((string) $r->{$column}) !== '' && $accept($r));
+        $row = $find(fn ($q) => $q->where('original_file', $file), fn () => true);
+        // مخرج الكتاب (لمن هذا الكتاب، دليل القراءة، مقال الكتاب) يُحفظ باسم الملفات التي بُني منها،
+        // وقد تختلف عن ملفات هذه التشغيلة (بداية كتاب أخرى، أو أعيد تقسيم النص). التخطيط يعدّه موجودًا
+        // أيًا كان اسمه (ProcessedFilesService::map)، فيُترجم من أحدثه بدل أن تفشل ترجماته كلها.
+        // المدمج من فصل واحد مقال فصل لا مقال كتاب، فلا يُحسب (كما في map).
+        if (! $row && in_array($type, self::BOOK_LEVEL_TYPES, true)) {
+            $row = $find(fn ($q) => $q->where('original_file', 'like', 'merged_files\_%'),
+                fn ($r) => substr_count((string) $r->original_file, '.txt') !== 1);
+        }
         $text = $row?->{$column};
 
         if (trim((string) $text) === '') {
