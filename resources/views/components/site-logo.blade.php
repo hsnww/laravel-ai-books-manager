@@ -14,7 +14,7 @@
     $name = \App\Support\Site::name();
     $line = $tagline ? \App\Support\Site::tagline() : '';
 @endphp
-<span {{ $attributes->merge(['style' => 'display:inline-flex;align-items:center;gap:' . ($size === 'sm' ? '0.45rem' : '0.65rem') . ';line-height:1.15']) }}>
+<span {{ $attributes->merge(['style' => 'display:inline-flex;align-items:center;max-width:100%;min-width:0;gap:' . ($size === 'sm' ? '0.45rem' : '0.65rem') . ';line-height:1.15']) }}>
     <svg width="{{ $px }}" height="{{ $px }}" viewBox="0 0 48 48" aria-hidden="true" style="flex-shrink:0;display:block">
         <defs>
             <linearGradient id="{{ $id }}" x1="0" y1="0" x2="1" y2="1">
@@ -34,7 +34,7 @@
         <span style="display:flex;flex-direction:column;min-width:0">
             <span style="font-weight:700;font-size:{{ $nameSize }};letter-spacing:-0.01em;color:{{ $dark ? '#fff' : '#1c1917' }};white-space:nowrap">{{ $name }}</span>
             @if ($line !== '')
-                <span style="font-weight:400;font-size:{{ $size === 'lg' ? '0.9rem' : '0.72rem' }};margin-top:0.15rem;color:{{ $dark ? '#a8a29e' : '#78716c' }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ $line }}</span>
+                <span class="site-logo-tagline" style="font-weight:400;font-size:{{ $size === 'lg' ? '0.9rem' : '0.72rem' }};margin-top:0.15rem;color:{{ $dark ? '#a8a29e' : '#78716c' }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ $line }}</span>
             @endif
         </span>
     @endunless

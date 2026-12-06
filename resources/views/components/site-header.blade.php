@@ -13,14 +13,14 @@
     $menu = 'absolute end-0 mt-2 w-56 bg-white rounded-xl shadow-lg ring-1 ring-stone-200 py-2 text-sm z-40';
     $item = 'flex items-center gap-2 px-4 py-2 text-stone-700 hover:bg-stone-50';
 @endphp
-<header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200" x-data="{ open: null }"
+<header class="site-header sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200" x-data="{ open: null }"
         @keydown.escape.window="open = null">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center gap-3">
-        <a href="{{ route('home') }}" class="min-w-0 shrink" aria-label="{{ \App\Support\Site::name() }}">
+        <a href="{{ route('home') }}" class="min-w-0 flex-1 flex" aria-label="{{ \App\Support\Site::name() }}">
             <x-site-logo :tagline="true" />
         </a>
 
-        <div class="ms-auto flex items-center gap-1">
+        <div class="ms-auto shrink-0 flex items-center gap-1">
             {{-- البحث في محتوى الكتب --}}
             <a href="{{ route('search') }}" title="{{ __('Search the books') }}" aria-label="{{ __('Search the books') }}"
                @if ($active === 'search') aria-current="page" @endif

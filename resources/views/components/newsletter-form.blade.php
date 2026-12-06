@@ -27,7 +27,7 @@
                class="min-w-0 flex-1 rounded-lg border-0 bg-stone-800 px-3 py-2.5 text-white placeholder-stone-500 ring-1 ring-stone-700 focus:ring-2 focus:ring-amber-500">
         <label class="sr-only" for="newsletter-language-{{ $source }}">{{ __('Newsletter language') }}</label>
         <select id="newsletter-language-{{ $source }}" name="language"
-                class="rounded-lg border-0 bg-stone-800 py-2.5 ps-3 pe-8 text-white ring-1 ring-stone-700 focus:ring-2 focus:ring-amber-500">
+                class="min-w-0 max-w-full rounded-lg border-0 bg-stone-800 py-2.5 ps-3 pe-8 text-white ring-1 ring-stone-700 focus:ring-2 focus:ring-amber-500">
             @foreach ($languages as $value => $label)
                 <option value="{{ $value }}" @selected($selected === $value)>{{ $label }}</option>
             @endforeach

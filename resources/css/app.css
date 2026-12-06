@@ -4,6 +4,22 @@
 
 [x-cloak] { display: none !important; }
 
+/* لا تمرير أفقي للصفحة: في Chrome أندرويد ما يتجاوز عرض الشاشة (ولو بضع بكسلات، أو مع تكبير خط النظام)
+   يوسّع الصفحة فتنجرف يمينًا ويسارًا ويظهر ما خُبّئ خارجها (كدرج الفهرس). clip لا يكسر sticky كما يفعل hidden. */
+html { overflow-x: hidden; }
+@supports (overflow-x: clip) {
+    html, body { overflow-x: clip; }
+}
+
+/* رأس الموقع على الجوال: الشعار النصي لا يتسع بجانب الأيقونات (ويتكرر في أول الصفحة والتذييل) */
+@media (max-width: 639px) {
+    .site-header .site-logo-tagline { display: none; }
+}
+
+/* شريط يمرّر أفقيًا دون شريط تمرير ظاهر */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
 /* ------------------------------------------------------------------
    موقع الكتاب
    ------------------------------------------------------------------ */
@@ -19,10 +35,10 @@
     }
 
     /* قبل تشغيل Alpine: الدرج مخفي خارج الشاشة على الجوال */
-    .toc-drawer:not([class*="translate-x-0"]) { transform: translateX(-100%); }
+    .toc-drawer:not([class*="translate-x-0"]) { transform: translateX(-100%); visibility: hidden; }
     [dir="rtl"] .toc-drawer:not([class*="translate-x-0"]) { transform: translateX(100%); }
     @media (min-width: 1024px) {
-        .toc-drawer, [dir="rtl"] .toc-drawer { transform: none !important; }
+        .toc-drawer, [dir="rtl"] .toc-drawer { transform: none !important; visibility: visible !important; }
     }
 
     /* نص القراءة: عرض سطر مريح وتباعد واسع.

@@ -7,7 +7,7 @@
 <footer {{ $attributes->class('bg-stone-900 text-stone-300 mt-auto') }}>
     {{-- النشرة البريدية --}}
     <div class="border-b border-stone-800">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid gap-4 lg:grid-cols-2 lg:items-center">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-center">
             <div>
                 <h2 class="text-lg font-semibold text-white"><i class="fas fa-envelope-open-text me-2 text-amber-400"></i>{{ __('The newsletter') }}</h2>
                 <p class="mt-1 text-sm text-stone-400">{{ __('New books and summaries in your language, once or twice a month. No spam.') }}</p>

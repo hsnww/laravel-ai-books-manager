@@ -21,8 +21,8 @@
     </button>
 
     <div x-show="toc" x-cloak x-transition.opacity class="lg:hidden fixed inset-0 z-40 bg-stone-900/40" @click="toc = false"></div>
-    <aside :class="toc ? 'translate-x-0' : '{{ $uiRtl ? 'translate-x-full' : '-translate-x-full' }}'"
-           class="toc-drawer fixed lg:static inset-y-0 start-0 z-50 w-80 max-w-[85vw] lg:w-auto bg-white lg:bg-transparent shadow-xl lg:shadow-none transition-transform duration-200">
+    <aside :class="toc ? 'translate-x-0' : 'invisible {{ $uiRtl ? 'translate-x-full' : '-translate-x-full' }}'"
+           class="toc-drawer fixed lg:static inset-y-0 start-0 z-50 w-80 max-w-[85vw] lg:w-auto lg:visible bg-white lg:bg-transparent shadow-xl lg:shadow-none transition-[transform,visibility] duration-200">
         <div class="h-full lg:h-auto lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] overflow-y-auto p-4 lg:p-0">
             <div class="flex items-center justify-between mb-3 lg:mb-4">
                 <a href="{{ $sectionUrl }}" class="text-xs font-semibold uppercase tracking-wide text-stone-400 hover:text-stone-700">

@@ -32,10 +32,10 @@
     <!-- شريط الموقع العام: العودة إلى الرئيسية والمكتبة -->
     <div class="bg-stone-900 text-stone-300 text-xs">
         <div class="max-w-6xl mx-auto px-4 h-9 flex items-center gap-4">
-            <a href="{{ route('home') }}" class="hover:opacity-80" aria-label="{{ \App\Support\Site::name() }}">
+            <a href="{{ route('home') }}" class="shrink-0 hover:opacity-80" aria-label="{{ \App\Support\Site::name() }}">
                 <x-site-logo size="sm" :dark="true" />
             </a>
-            <nav class="flex items-center gap-4" aria-label="{{ __('Site navigation') }}">
+            <nav class="min-w-0 flex items-center gap-4 overflow-x-auto no-scrollbar whitespace-nowrap" aria-label="{{ __('Site navigation') }}">
                 <a href="{{ route('home') }}" class="hover:text-white"><i class="fas fa-home me-1"></i>{{ __('Home') }}</a>
                 <a href="{{ route('books.index') }}" class="hover:text-white"><i class="fas fa-book-open me-1"></i>{{ __('Library') }}</a>
                 <a href="{{ route('search') }}" class="hover:text-white"><i class="fas fa-search me-1"></i>{{ __('Search') }}</a>
@@ -78,17 +78,12 @@
                 <i class="fas fa-search"></i>
             </a>
 
-            <nav class="flex items-center gap-1 text-sm">
-                @foreach ($sections as [$routeName, $href, $icon, $label])
-                    <a href="{{ $href }}" title="{{ $label }}"
-                       @if (request()->routeIs($routeName)) aria-current="page" @endif
-                       class="px-3 py-2 rounded-lg hover:bg-stone-100 hover:text-stone-900 {{ request()->routeIs($routeName) ? 'text-blue-700 font-medium' : 'text-stone-600' }}">
-                        <i class="fas {{ $icon }} md:me-1.5"></i><span class="hidden md:inline">{{ $label }}</span>
-                    </a>
-                @endforeach
-
-                <!-- حجم نص القراءة -->
-                <x-text-size class="ms-1 shrink-0" />
+            <nav class="shrink-0 flex items-center gap-1 text-sm">
+                {{-- الأقسام وحجم النص هنا من md فأعلى؛ على الجوال في صف ثانٍ تحت (لا تتسع لها الشاشة مع العنوان) --}}
+                <div class="hidden md:flex items-center gap-1" aria-label="{{ __('Book sections') }}">
+                    @include('books.site.partials.section-links')
+                    <x-text-size class="ms-1 shrink-0" />
+                </div>
 
                 <!-- لغة المحتوى = لغة الموقع -->
                 @if ($languages->count() > 1)
@@ -115,6 +110,13 @@
                     </div>
                 @endif
             </nav>
+        </div>
+        {{-- الجوال: الأقسام وحجم النص في صف ثانٍ يمرّر أفقيًا إن ضاق (لا يوسّع الصفحة) --}}
+        <div class="md:hidden border-t border-stone-100">
+            <div class="max-w-6xl mx-auto px-2 h-11 flex items-center gap-1 text-sm overflow-x-auto no-scrollbar">
+                @include('books.site.partials.section-links')
+                <x-text-size class="ms-auto shrink-0" />
+            </div>
         </div>
     </header>
 
