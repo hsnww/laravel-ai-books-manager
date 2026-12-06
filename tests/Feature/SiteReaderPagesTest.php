@@ -83,4 +83,19 @@ class SiteReaderPagesTest extends TestCase
             ->assertDontSee(__('Prepared with the help of AI and may contain errors.'))
             ->assertDontSee('fa-robot', false);
     }
+
+    public function test_chapters_take_thumbs_and_the_book_keeps_stars(): void
+    {
+        $book = $this->book('rated', true, 2);
+        $vote = fn (string $kind, int $stars, ?int $chapter = 1) => $this->postJson(route('ratings.store'),
+            ['book' => $book->id, 'kind' => $kind, 'language' => $kind === 'book' ? null : 'Arabic', 'chapter' => $kind === 'book' ? null : $chapter, 'stars' => $stars]);
+
+        $vote('summary', 5)->assertOk()->assertJson(['up' => 1, 'down' => 0, 'mine' => 5]);
+        $vote('summary', 3)->assertStatus(422); // لا نجوم للفصل
+        $vote('book', 3)->assertOk()->assertJson(['average' => 3.0, 'count' => 1]);
+
+        // الصفحة: إعجاب وعدم إعجاب، لا نجوم
+        $this->followingRedirects()->get(route('books.site.summary.item', ['bookIdentify' => 'rated', 'lang' => 'arabic', 'number' => 1]))
+            ->assertOk()->assertSee('fa-thumbs-up', false)->assertSee('fa-thumbs-down', false)->assertDontSee('★');
+    }
 }

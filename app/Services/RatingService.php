@@ -19,6 +19,14 @@ class RatingService
 
     private const MAX_PER_IP_PER_DAY = 5;
 
+    /**
+     * نص الفصل وملخصه ونقاطه تُقيَّم بإعجاب أو عدم إعجاب فقط (الكتاب وحده بالنجوم).
+     * يُحفظان في عمود النجوم نفسه: 5 إعجاب و1 عدم إعجاب، فالمتوسط يبقى ذا معنى.
+     */
+    public const THUMB_UP = 5;
+
+    public const THUMB_DOWN = 1;
+
     /** معرّف الجهاز المجزَّأ (ويُنشئ ملف التعريف إن لم يوجد) */
     public function device(Request $request): string
     {
@@ -70,17 +78,19 @@ class RatingService
         ]);
     }
 
-    /** @return array{average: float, count: int, mine: ?int} */
+    /** @return array{average: float, count: int, mine: ?int, up: int, down: int} */
     public function summary(int $bookId, string $kind, ?string $language, ?int $chapter, ?string $device = null): array
     {
         [$bookId, $language, $chapter] = self::target($bookId, $kind, $language, $chapter);
         $where = ['book_id' => $bookId, 'kind' => $kind, 'language' => $language, 'chapter' => $chapter];
 
-        $row = Rating::where($where)->selectRaw('AVG(stars) AS average, COUNT(*) AS total')->first();
+        $row = Rating::where($where)->selectRaw('AVG(stars) AS average, COUNT(*) AS total, SUM(stars >= 4) AS up, SUM(stars <= 2) AS down')->first();
 
         return [
             'average' => round((float) $row?->average, 1),
             'count' => (int) $row?->total,
+            'up' => (int) $row?->up,
+            'down' => (int) $row?->down,
             'mine' => $device ? Rating::where($where)->where('device', $device)->value('stars') : null,
         ];
     }

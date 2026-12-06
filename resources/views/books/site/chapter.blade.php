@@ -123,7 +123,7 @@
             {{-- هل كان النص (أو الملخص) مفيدًا؟ --}}
             @if ($hasText || $summaryHtml)
                 <div class="mt-8 rounded-xl bg-white ring-1 ring-stone-200 px-4 py-3">
-                    <x-star-rating :book="$book" :kind="$hasText ? 'text' : 'summary'" :language="$language" :chapter="$chapter->number"
+                    <x-thumbs-rating :book="$book" :kind="$hasText ? 'text' : 'summary'" :language="$language" :chapter="$chapter->number"
                                    :label="$hasText ? __('Was this text useful?') : __('Was this summary useful?')" />
                 </div>
             @endif

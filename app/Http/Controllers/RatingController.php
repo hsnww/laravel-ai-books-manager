@@ -10,7 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-/** تقييم الكتاب أو نص/ملخص فصل بالنجوم (للجميع، تقييم واحد لكل جهاز) */
+/** تقييم الكتاب بالنجوم، أو نص/ملخص/نقاط فصل بإعجاب أو عدم إعجاب (للجميع، تقييم واحد لكل جهاز) */
 class RatingController extends Controller
 {
     public function store(Request $request, RatingService $ratings, BookSiteService $site): JsonResponse
@@ -25,6 +25,10 @@ class RatingController extends Controller
 
         $book = Book::published()->findOrFail($data['book']);
         if ($data['kind'] !== 'book' && (empty($data['language']) || empty($data['chapter']))) {
+            return response()->json(['message' => __('Invalid rating target.')], 422);
+        }
+        // الفصل: إعجاب أو عدم إعجاب فقط
+        if ($data['kind'] !== 'book' && ! in_array((int) $data['stars'], [RatingService::THUMB_UP, RatingService::THUMB_DOWN], true)) {
             return response()->json(['message' => __('Invalid rating target.')], 422);
         }
 
