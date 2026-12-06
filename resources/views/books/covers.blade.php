@@ -19,6 +19,7 @@
           'language' => $defaultLanguage,
           'claudeReady' => $claudeReady,
           'geminiReady' => $geminiReady,
+          'localReady' => $localReady,
       ]))">
 
 <header class="sticky top-0 z-30 bg-white border-b border-stone-200">
@@ -67,12 +68,21 @@
             <span class="text-sm text-stone-600">{{ __('Note to the designer (optional)') }}</span>
             <textarea x-model="form.note" maxlength="300" rows="2" dir="auto" placeholder="{{ __('e.g. calm blue tones, classical style') }}"
                       class="mt-1 w-full rounded-lg border-stone-300 text-sm focus:border-blue-500 focus:ring-blue-500"></textarea>
-            <span class="text-xs text-stone-400">{{ __('Used by Claude and Gemini only.') }}</span>
+            <span class="text-xs text-stone-400">{{ __('Used by the AI designers only (local model, Claude, Gemini).') }}</span>
         </label>
 
         <div class="space-y-2 pt-1">
-            <button type="button" @click="generate('claude')" :disabled="busy || !cfg.claudeReady"
+            {{-- الافتراضي: النموذج المحلي على جهاز المعالجة، بلا تكلفة --}}
+            <button type="button" @click="generate('local')" :disabled="busy || !cfg.localReady"
                     class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50">
+                <i class="fas" :class="busy === 'local' ? 'fa-spinner fa-spin' : 'fa-desktop'"></i>{{ __('Design with the local model') }}
+            </button>
+            <p class="text-xs text-center {{ $localOnline ? 'text-stone-500' : 'text-amber-700' }}">
+                {{ $localOnline ? __('Same design brief, on the processing machine · free') : __('Processing machine is offline: connect it, or use another designer') }}
+            </p>
+
+            <button type="button" @click="generate('claude')" :disabled="busy || !cfg.claudeReady"
+                    class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white ring-1 ring-blue-300 text-blue-800 font-medium hover:bg-blue-50 disabled:opacity-50">
                 <i class="fas" :class="busy === 'claude' ? 'fa-spinner fa-spin' : 'fa-star'"></i>{{ __('Design with Claude') }}
             </button>
             <p class="text-xs text-stone-500 text-center">{{ __('Colours and pattern chosen for the subject, texts translated to the cover language · about 1¢') }}</p>
@@ -114,8 +124,8 @@
                     </a>
                     <figcaption class="mt-3 flex items-center gap-2 text-sm">
                         <span class="font-medium text-stone-800" x-text="c.native"></span>
-                        <span class="text-xs px-2 py-0.5 rounded-full whitespace-nowrap" :class="{ claude: 'bg-blue-50 text-blue-700', gemini: 'bg-emerald-50 text-emerald-700' }[c.source] || 'bg-stone-100 text-stone-600'"
-                              x-text="c.source === 'free' ? @js(__('Free')) : ({ claude: 'Claude', gemini: 'Gemini' }[c.source] || c.source) + (c.cost ? ' · ' + c.cost + '¢' : '')"></span>
+                        <span class="text-xs px-2 py-0.5 rounded-full whitespace-nowrap" :class="{ claude: 'bg-blue-50 text-blue-700', gemini: 'bg-emerald-50 text-emerald-700', local: 'bg-violet-50 text-violet-700' }[c.source] || 'bg-stone-100 text-stone-600'"
+                              x-text="c.source === 'free' ? @js(__('Free')) : ({ claude: 'Claude', gemini: 'Gemini', local: @js(__('Local model')) }[c.source] || c.source) + (c.cost ? ' · ' + c.cost + '¢' : '')"></span>
                         <span class="ms-auto flex gap-1">
                             <a :href="c.url" :download="'cover-' + c.language + '.png'" class="w-8 h-8 grid place-items-center rounded-full text-stone-500 hover:bg-stone-100" title="{{ __('Download PNG') }}"><i class="fas fa-download"></i></a>
                             <button type="button" @click="form.language = c.language; window.scrollTo({ top: 0, behavior: 'smooth' })" class="w-8 h-8 grid place-items-center rounded-full text-stone-500 hover:bg-stone-100" title="{{ __('Redesign') }}"><i class="fas fa-redo"></i></button>

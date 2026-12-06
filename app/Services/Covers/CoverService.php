@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * إنشاء غلاف كتاب بلغة محددة: بتصميم Claude أو Gemini، أو بتصميم مجاني من لوحات جاهزة،
+ * إنشاء غلاف كتاب بلغة محددة: بتصميم النموذج المحلي (الافتراضي) أو Claude أو Gemini، أو بتصميم مجاني من لوحات جاهزة،
  * ثم رسمه PNG وحفظه (غلاف واحد لكل كتاب ولغة؛ إعادة التصميم تستبدله).
  */
 class CoverService
@@ -20,11 +20,12 @@ class CoverService
         private CoverRenderer $renderer,
         private ClaudeCoverDesigner $claude,
         private GeminiCoverDesigner $gemini,
+        private LocalCoverDesigner $local,
     ) {
     }
 
     /**
-     * @param  'claude'|'gemini'|'free'  $source
+     * @param  'local'|'claude'|'gemini'|'free'  $source
      */
     public function generate(Book $book, string $language, string $source, ?string $part = null, ?string $note = null): BookCover
     {
@@ -33,8 +34,8 @@ class CoverService
         $original = $this->site->info($book, $own) ?? $info;
         $usage = ['model' => null, 'input_tokens' => 0, 'output_tokens' => 0];
 
-        if ($source === 'claude' || $source === 'gemini') {
-            $designer = $source === 'claude' ? $this->claude : $this->gemini;
+        if (in_array($source, ['local', 'claude', 'gemini'], true)) {
+            $designer = match ($source) { 'local' => $this->local, 'claude' => $this->claude, default => $this->gemini };
             $result = $designer->design([
                 'title' => $original?->title ?: $book->book_identify,
                 // العنوان الفرعي الذي حدده المدير: يُترجم ولا يُختصر أو يُستبدل

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Book;
 use App\Models\BookCover;
 use App\Services\BookSiteService;
+use App\Services\LocalAiRelay;
 use App\Services\Covers\CoverService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,7 +13,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use RuntimeException;
 
-/** صفحة أغلفة الكتاب: غلاف لكل لغة، بتصميم Claude أو Gemini أو بتصميم مجاني */
+/** صفحة أغلفة الكتاب: غلاف لكل لغة، بتصميم النموذج المحلي (الافتراضي) أو Claude أو Gemini أو بتصميم مجاني */
 class BookCoverController extends Controller
 {
     public function __construct(private BookSiteService $site, private CoverService $covers)
@@ -36,6 +37,9 @@ class BookCoverController extends Controller
             'covers' => $book->covers()->orderBy('id')->get()->map(fn (BookCover $c) => $this->present($c)),
             'claudeReady' => (bool) config('services.anthropic.api_key'),
             'geminiReady' => (bool) config('services.gemini.api_key'),
+            // النموذج المحلي: مضبوط، وعبر المرحّل يلزم أن يكون جهاز المعالجة متصلًا
+            'localReady' => LocalAiRelay::mode() !== null,
+            'localOnline' => LocalAiRelay::mode() !== 'relay' || app(LocalAiRelay::class)->isOnline(),
         ]);
     }
 
@@ -45,7 +49,7 @@ class BookCoverController extends Controller
 
         $data = $request->validate([
             'language' => ['required', Rule::in(array_keys($this->site->knownLanguages()))],
-            'source' => ['required', Rule::in(['claude', 'gemini', 'free'])],
+            'source' => ['required', Rule::in(['local', 'claude', 'gemini', 'free'])],
             'part' => ['nullable', 'string', 'max:40'],
             'note' => ['nullable', 'string', 'max:300'],
         ]);
@@ -55,6 +59,9 @@ class BookCoverController extends Controller
         }
         if ($data['source'] === 'gemini' && ! config('services.gemini.api_key')) {
             return response()->json(['message' => 'GEMINI_API_KEY is not set'], 422);
+        }
+        if ($data['source'] === 'local' && LocalAiRelay::mode() === null) {
+            return response()->json(['message' => __('The local model is not set up (LOCAL_AI_BASE_URL or LOCAL_AI_RELAY_TOKEN).')], 422);
         }
 
         try {
@@ -82,7 +89,7 @@ class BookCoverController extends Controller
             'native' => $this->site->nativeName($c->language),
             'url' => $c->url(),
             'source' => $c->source,
-            'cost' => $c->source !== 'free' ? number_format($c->cost() * 100, 2) : null,
+            'cost' => ! in_array($c->source, ['free', 'local'], true) ? number_format($c->cost() * 100, 2) : null,
             'title' => $c->design['title'] ?? '',
             'alt' => $c->alt(),
             'updated' => $c->updated_at?->diffForHumans(),

@@ -55,6 +55,9 @@ class AiProcessorService
     /** معاملات تُضاف إلى طلب النموذج المحلي (حد المخرج لكل جزء، عقوبة التكرار عند الإعادة) */
     private array $localOverrides = [];
 
+    /** أقصى انتظار لجواب المرحّل بالثواني لطلب تفاعلي ينتظره المتصفح (null: إعداد LOCAL_AI_RELAY_WAIT) */
+    private ?int $relayWait = null;
+
     /**
      * النموذج المحلي والأنواع التي تعيد النص كاملًا (التحسين والترجمة الكاملة وترجماتهما):
      * الناتج الطويل دفعة واحدة يدخل النموذج الصغير في حلقة تكرار، فيُقسّم الفصل إلى أجزاء
@@ -833,6 +836,41 @@ class AiProcessorService
     }
 
     /**
+     * طلب قصير للنموذج المحلي جوابه JSON مقيّد بمخطط (response_format، يدعمه Ollama وLM Studio)،
+     * مباشرة أو عبر المرحّل. لتصميم الغلاف وأمثاله.
+     *
+     * @return array{success: bool, data?: array, error?: string, input_tokens: int, output_tokens: int}
+     */
+    public function localJson(string $prompt, array $schema, float $temperature = 0.7, int $maxTokens = 2000, ?int $relayWait = null): array
+    {
+        $this->usage = ['input' => 0, 'output' => 0];
+        $this->relayWait = $relayWait;
+        $this->localOverrides = [
+            'temperature' => $temperature,
+            'max_tokens' => $maxTokens,
+            'response_format' => ['type' => 'json_schema', 'json_schema' => ['name' => 'result', 'strict' => true, 'schema' => $schema]],
+        ];
+        try {
+            $response = $this->callOpenAiCompatible($prompt);
+        } finally {
+            $this->localOverrides = [];
+            $this->relayWait = null;
+        }
+        $usage = ['input_tokens' => $this->usage['input'], 'output_tokens' => $this->usage['output']];
+        if (! $response['success']) {
+            return ['success' => false, 'error' => $response['error']] + $usage;
+        }
+
+        // بعض النماذج تحيط الـ JSON بسياج ```json رغم المخطط
+        $text = preg_replace('/^```(?:json)?\s*|\s*```$/u', '', trim($response['text']));
+        $data = json_decode($text, true);
+
+        return is_array($data)
+            ? ['success' => true, 'data' => $data] + $usage
+            : ['success' => false, 'error' => 'أعاد النموذج المحلي جوابًا ليس JSON صالحًا'] + $usage;
+    }
+
+    /**
      * نموذج محلي بواجهة متوافقة مع OpenAI (Ollama أو LM Studio): POST {base_url}/chat/completions
      * مباشرة (التطوير)، أو عبر المرحّل حيث يسحب جهاز المعالجة الطلب (الإنتاج). الجواب يُفسَّر بالطريقة نفسها.
      */
@@ -855,7 +893,7 @@ class AiProcessorService
         $payload = array_merge($payload, $this->localOverrides);
 
         if ($mode === 'relay') {
-            $reply = app(LocalAiRelay::class)->send($payload, $cfg['relay_wait'] ?: 780);
+            $reply = app(LocalAiRelay::class)->send($payload, $this->relayWait ?? ($cfg['relay_wait'] ?: 780));
             if ($reply['error'] !== null) {
                 Log::error('Local AI relay error: ' . $reply['error']);
                 $this->lastRetryable = true; // الجهاز مطفأ أو نائم أو Ollama متوقف

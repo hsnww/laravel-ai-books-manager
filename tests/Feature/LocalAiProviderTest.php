@@ -284,4 +284,31 @@ class LocalAiProviderTest extends TestCase
     {
         $this->assertSame(0.0, (float) BatchPlanner::cost('local', 1_000_000, 1_000_000));
     }
+
+    public function test_local_model_designs_a_cover_as_constrained_json(): void
+    {
+        $design = ['title' => 'ثروة الأمم', 'subtitle' => '', 'author' => '', 'part' => '', 'tagline' => 'سطر', 'category' => 'اقتصاد',
+            'palette' => ['background' => '#123456', 'background2' => '#234567', 'accent' => '#c9a227', 'panel' => '#f5f0e6', 'text' => '#ffffff'],
+            'pattern' => 'geometric', 'layout' => 'frame'];
+        Http::fake(['ollama.test:11434/*' => Http::response($this->reply("```json
+" . json_encode($design, JSON_UNESCAPED_UNICODE) . "
+```", 900, 200))]);
+
+        $result = app(\App\Services\Covers\LocalCoverDesigner::class)
+            ->design(['title' => 'The Wealth of Nations', 'author' => 'آدم سميث', 'subtitle' => null, 'summary' => 'عن الاقتصاد', 'book_language' => 'English'], 'Arabic', null, null);
+
+        $this->assertSame('ثروة الأمم', $result['design']['title']);
+        $this->assertSame('آدم سميث', $result['design']['author']); // تركه النموذج فارغًا: من بيانات الكتاب
+        $this->assertSame([900, 200], [$result['input_tokens'], $result['output_tokens']]);
+        Http::assertSent(fn (Request $r) => $r['response_format']['type'] === 'json_schema'
+            && in_array('palette', $r['response_format']['json_schema']['schema']['required'], true));
+    }
+
+    public function test_cover_design_reports_unreadable_output(): void
+    {
+        Http::fake(['ollama.test:11434/*' => Http::response($this->reply('لا أستطيع'))]);
+
+        $this->expectException(\RuntimeException::class);
+        app(\App\Services\Covers\LocalCoverDesigner::class)->design(['title' => 'x', 'book_language' => 'Arabic'], 'Arabic', null, null);
+    }
 }
