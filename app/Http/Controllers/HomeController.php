@@ -39,10 +39,8 @@ class HomeController extends Controller
         // Get books with preferred info based on browser language
         $books = $this->bookInfoService->getBooksWithPreferredInfo($books);
 
-        // Get statistics
-        $totalFiles = \App\Models\FileManager::count();
-        $supportedLanguages = count($this->site->knownLanguages());
-        $processingTypes = 5; // Number of processing types
+        // أرقام تهم القارئ: الكتب المنشورة كلها (لا المعروضة هنا فقط)، وما يقرؤه منها
+        $totals = $this->site->siteTotals();
 
         $cards = $this->site->cards($books, App::getLocale());
 
@@ -58,7 +56,7 @@ class HomeController extends Controller
             )
             : collect();
 
-        return view('welcome', compact('books', 'cards', 'totalFiles', 'supportedLanguages', 'processingTypes', 'pinned'));
+        return view('welcome', compact('books', 'cards', 'totals', 'pinned'));
     }
 
     /**

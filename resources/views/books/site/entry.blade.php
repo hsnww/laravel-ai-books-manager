@@ -10,6 +10,7 @@
 @endphp
 
 @section('content')
+<x-reading-mark :book="$book" :language="$language" :save="['url' => url()->current(), 'n' => __('Chapter :n', ['n' => $position])]" />
 <div class="max-w-6xl mx-auto px-4 py-8 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10"
      x-data="{ toc: false }" @keydown.escape.window="toc = false">
 

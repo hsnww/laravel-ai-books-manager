@@ -512,6 +512,40 @@ class BookSiteService
     }
 
     /**
+     * أرقام الموقع للقارئ (الصفحة الرئيسية): من الكتب المنشورة وحدها، وبمنطق الفهرس المرئي نفسه.
+     * تُحسب مرة كل ساعة: الفصول تُعد من فهرس كل كتاب.
+     *
+     * @return array{books: int, chapters: int, languages: int, summaries: int}
+     */
+    public function siteTotals(): array
+    {
+        // المدير ورافع الكتاب يريان نصوصًا لا يراها الزائر (textVisible)، فللمسجّل أرقامه، وللزوار جميعًا أرقام واحدة
+        $audience = auth()->id() ?? 'guest';
+
+        return \Illuminate\Support\Facades\Cache::remember("site:totals:{$audience}", 3600, function () {
+            $books = Book::published()->get();
+            $chapters = 0;
+            $languages = [];
+            foreach ($books as $book) {
+                $bookLanguages = $this->languages($book);
+                if ($bookLanguages->isNotEmpty()) {
+                    $chapters += $this->outline($book, $bookLanguages->first())->count();
+                }
+                foreach ($bookLanguages as $language) {
+                    $languages[$language] = true;
+                }
+            }
+
+            return [
+                'books' => $books->count(),
+                'chapters' => $chapters,
+                'languages' => count($languages),
+                'summaries' => SummarizedText::whereIn('book_id', $books->pluck('id'))->count(),
+            ];
+        });
+    }
+
+    /**
      * بطاقات المكتبة: معلومات الكتاب بلغة الواجهة + إحصائيات مجمّعة باستعلامات قليلة.
      *
      * @param  iterable<Book>  $books

@@ -135,31 +135,20 @@
             @endif
         </div>
 
-        <!-- Statistics Section -->
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mt-8">
-            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md text-center">
-                <i class="fas fa-books text-blue-500 text-2xl mb-2"></i>
-                <h4 class="text-2xl font-bold text-gray-900 dark:text-white">{{ $books->count() }}</h4>
-                <p class="text-gray-600 dark:text-gray-300">{{ __('Total Books') }}</p>
-            </div>
-            
-            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md text-center">
-                <i class="fas fa-file-alt text-green-500 text-2xl mb-2"></i>
-                <h4 class="text-2xl font-bold text-gray-900 dark:text-white">{{ $totalFiles }}</h4>
-                <p class="text-gray-600 dark:text-gray-300">{{ __('Processed Files') }}</p>
-            </div>
-            
-            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md text-center">
-                <i class="fas fa-language text-purple-500 text-2xl mb-2"></i>
-                <h4 class="text-2xl font-bold text-gray-900 dark:text-white">{{ $supportedLanguages }}</h4>
-                <p class="text-gray-600 dark:text-gray-300">{{ __('Supported Languages') }}</p>
-            </div>
-            
-            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md text-center">
-                <i class="fas fa-cogs text-orange-500 text-2xl mb-2"></i>
-                <h4 class="text-2xl font-bold text-gray-900 dark:text-white">{{ $processingTypes }}</h4>
-                <p class="text-gray-600 dark:text-gray-300">{{ __('Processing Types') }}</p>
-            </div>
+        <!-- أرقام الموقع: ما يجده القارئ (من الكتب المنشورة كلها) -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 mt-8">
+            @foreach ([
+                ['fa-book', 'text-blue-500', $totals['books'], __('Published books')],
+                ['fa-book-reader', 'text-green-500', $totals['chapters'], __('Chapters ready to read')],
+                ['fa-language', 'text-purple-500', $totals['languages'], __('Languages')],
+                ['fa-align-left', 'text-orange-500', $totals['summaries'], __('Summaries')],
+            ] as [$icon, $color, $value, $label])
+                <div class="bg-white dark:bg-gray-800 p-4 sm:p-6 rounded-lg shadow-md text-center">
+                    <i class="fas {{ $icon }} {{ $color }} text-2xl mb-2"></i>
+                    <h4 class="text-2xl font-bold text-gray-900 dark:text-white tabular-nums">{{ number_format($value) }}</h4>
+                    <p class="text-gray-600 dark:text-gray-300">{{ $label }}</p>
+                </div>
+            @endforeach
         </div>
     </main>
 

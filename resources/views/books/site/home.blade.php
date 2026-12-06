@@ -63,6 +63,8 @@
 
             @if ($first)
                 <div class="mt-8 flex flex-wrap gap-3">
+                    {{-- آخر فصل فتحه القارئ (من متصفحه) --}}
+                    <x-reading-mark :book="$book" :language="$language" />
                     @if ($first->has_text)
                     <a href="{{ $site->url($book, $language, 'chapter', $first) }}"
                        class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 text-white font-medium shadow-sm hover:bg-blue-700">
@@ -118,7 +120,7 @@
 
     <!-- لمن هذا الكتاب؟ -->
     @if ($audience)
-        <section id="audience" class="max-w-4xl mx-auto px-4 pb-10 scroll-mt-20">
+        <section id="audience" class="max-w-4xl mx-auto px-4 pb-10 scroll-mt-32 md:scroll-mt-20">
             <div class="rounded-2xl bg-blue-50/60 ring-1 ring-blue-100 p-6 sm:p-8" dir="{{ $contentDir }}">
                 <h2 class="text-xl font-bold text-stone-900 mb-3"><i class="fas fa-user-check me-2 text-blue-500"></i>{{ $audience->title ?: __('Who is this book for?') }}</h2>
                 <div class="reader reader-body">{!! $site->render($audience->content) !!}</div>
@@ -128,7 +130,7 @@
 
     <!-- ملخص الكتاب كاملًا (معالجة "ملف واحد مدمج") -->
     @if ($bookSummary)
-        <section id="book-summary" class="max-w-4xl mx-auto px-4 pb-10 scroll-mt-20">
+        <section id="book-summary" class="max-w-4xl mx-auto px-4 pb-10 scroll-mt-32 md:scroll-mt-20">
             <h2 class="text-xl font-bold text-stone-900 mb-4">{{ __('Book summary') }}</h2>
             <div class="reader reader-body bg-amber-50/60 ring-1 ring-amber-200/70 rounded-2xl p-6 sm:p-8" dir="{{ $contentDir }}">
                 {!! $site->render($bookSummary->summarized_text) !!}
@@ -136,45 +138,43 @@
         </section>
     @endif
 
-    <!-- الفهرس -->
-    <section id="contents" class="max-w-4xl mx-auto px-4 pb-12 scroll-mt-20">
-        <h2 class="text-xl font-bold text-stone-900 mb-4">{{ __('Contents') }}</h2>
+    <!-- الفهرس: عناوين فقط، وما بعد أول ستة فصول مطوي (يبقى في الصفحة لمحركات البحث، ويعمل بلا JavaScript).
+         التنقل الكامل بين الفصول في درج الفهرس بصفحة القراءة. -->
+    @php
+        $tocOpen = 10; // ما دونه يُعرض كله
+        $tocFirst = $chapters->count() > $tocOpen ? 6 : $chapters->count();
+    @endphp
+    <section id="contents" class="max-w-4xl mx-auto px-4 pb-12 scroll-mt-32 md:scroll-mt-20">
+        <h2 class="text-xl font-bold text-stone-900 mb-4">
+            {{ __('Contents') }} <span class="text-sm font-normal text-stone-400 tabular-nums">({{ $chapters->count() }})</span>
+        </h2>
 
-        <ol class="bg-white rounded-2xl ring-1 ring-stone-200 divide-y divide-stone-100 overflow-hidden">
-            @foreach ($chapters as $chapter)
-                <li class="flex items-stretch">
-                    <a href="{{ $site->entryUrl($book, $language, $chapter) }}"
-                       class="group flex-1 min-w-0 flex gap-4 p-4 sm:p-5 hover:bg-stone-50">
-                        <span class="shrink-0 w-9 h-9 grid place-items-center rounded-full bg-stone-100 text-sm font-semibold text-stone-600 tabular-nums group-hover:bg-blue-600 group-hover:text-white">
-                            {{ $loop->iteration }}
-                        </span>
-                        <span class="min-w-0 flex-1" dir="{{ $contentDir }}">
-                            <span class="block font-semibold text-stone-900 group-hover:text-blue-700">{{ $chapter->title }}</span>
-                            <span class="block mt-1 text-sm text-stone-500 leading-relaxed line-clamp-2">
-                                {{ $site->excerpt($chapter->summary ?? $chapter->body, 220) }}
-                            </span>
-                        </span>
-                        <span class="hidden sm:flex shrink-0 items-center gap-3 text-xs text-stone-400">
-                            @if ($chapter->summary)
-                                <i class="fas fa-align-left" title="{{ __('Has summary') }}"></i>
-                            @endif
-                            <span class="tabular-nums">{{ __(':m min', ['m' => max(1, (int) ceil($chapter->words / 200))]) }}</span>
-                        </span>
-                    </a>
-                    @can('manage-books')
-                        <a href="{{ route('book-outputs.show', ['bookIdentify' => $book->book_identify, 'file' => $chapter->file]) }}"
-                           class="shrink-0 w-12 grid place-items-center text-stone-300 hover:text-red-600 hover:bg-red-50" title="{{ __('Manage chapter') }}" aria-label="{{ __('Manage chapter') }}">
-                            <i class="fas fa-tools"></i>
-                        </a>
-                    @endcan
-                </li>
-            @endforeach
-        </ol>
+        <div class="bg-white rounded-2xl ring-1 ring-stone-200 overflow-hidden">
+            <ol class="divide-y divide-stone-100">
+                @foreach ($chapters->take($tocFirst) as $chapter)
+                    @include('books.site.partials.toc-row', ['n' => $loop->iteration])
+                @endforeach
+            </ol>
+            @if ($chapters->count() > $tocFirst)
+                <details class="group border-t border-stone-100">
+                    <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-blue-700 hover:bg-blue-50">
+                        <span class="group-open:hidden">{{ __('Show the full contents (:n)', ['n' => $chapters->count()]) }}</span>
+                        <span class="hidden group-open:inline">{{ __('Show less') }}</span>
+                        <i class="fas fa-chevron-down text-xs transition-transform group-open:rotate-180"></i>
+                    </summary>
+                    <ol class="divide-y divide-stone-100 border-t border-stone-100" start="{{ $tocFirst + 1 }}">
+                        @foreach ($chapters->slice($tocFirst) as $chapter)
+                            @include('books.site.partials.toc-row', ['n' => $tocFirst + $loop->iteration])
+                        @endforeach
+                    </ol>
+                </details>
+            @endif
+        </div>
     </section>
 
     <!-- المقالات -->
     @if ($articles->isNotEmpty())
-        <section id="articles" class="max-w-4xl mx-auto px-4 pb-16 scroll-mt-20">
+        <section id="articles" class="max-w-4xl mx-auto px-4 pb-16 scroll-mt-32 md:scroll-mt-20">
             <h2 class="text-xl font-bold text-stone-900 mb-4">{{ __('Articles about this book') }}</h2>
             <div class="grid sm:grid-cols-2 gap-4">
                 @foreach ($articles as $article)
