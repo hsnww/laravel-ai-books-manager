@@ -98,4 +98,17 @@ class SiteReaderPagesTest extends TestCase
         $this->followingRedirects()->get(route('books.site.summary.item', ['bookIdentify' => 'rated', 'lang' => 'arabic', 'number' => 1]))
             ->assertOk()->assertSee('fa-thumbs-up', false)->assertSee('fa-thumbs-down', false)->assertDontSee('★');
     }
+
+    public function test_book_page_shows_the_original_language_whatever_it_is(): void
+    {
+        $translated = $this->book('crime', true, 1);
+        $translated->update(['original_language' => 'ru']);
+        $this->get(route('books.site.home', ['bookIdentify' => 'crime', 'lang' => 'arabic']))->assertOk()
+            ->assertSee('الأصل باللغة الروسية');
+
+        // بلا لغة أصلية محددة: لغة النص المرفوع نفسها
+        $this->book('native', true, 1);
+        $this->get(route('books.site.home', ['bookIdentify' => 'native', 'lang' => 'arabic']))->assertOk()
+            ->assertSee('الأصل باللغة العربية');
+    }
 }

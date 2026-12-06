@@ -22,6 +22,12 @@
                 <span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 font-medium">
                     <i class="fas fa-globe me-1"></i>{{ $site->nativeName($language) }}
                 </span>
+                {{-- لغة الكتاب الأصلية، أيًا كانت (الروسية، الصينية...) --}}
+                @if ($originalLanguage = $book->originalLanguageName())
+                    <span class="px-2.5 py-1 rounded-full bg-stone-100 text-stone-700">
+                        <i class="fas fa-feather-alt me-1 text-stone-400"></i>{{ __('Originally in :language', ['language' => $originalLanguage]) }}
+                    </span>
+                @endif
                 @if ($book->fullTextPublic())
                     <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">
                         <i class="fas fa-unlock me-1"></i>{{ $rights === 'licensed' ? __('Published with permission') : __('Public domain') }}

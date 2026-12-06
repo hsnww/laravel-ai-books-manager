@@ -21,6 +21,7 @@ class Book extends Model
         'slug',
         'user_id',
         'book_language',
+        'original_language',
         'file_path',
         'file_size',
         'pages_count',
@@ -78,6 +79,18 @@ class Book extends Model
     public const RIGHTS = ['protected', 'public_domain', 'licensed'];
 
     /** هل يُنشر النص الكامل (والترجمات) للعامة؟ الملخصات والنقاط والمقالات منشورة في كل الحالات */
+    /** رمز لغة الكتاب الأصلية: المحددة للكتاب المترجم، وإلا لغة النص المرفوع */
+    public function originalLanguageCode(): ?string
+    {
+        return \App\Support\Languages::code($this->original_language) ?? \App\Support\Languages::code($this->book_language);
+    }
+
+    /** اسم لغة الكتاب الأصلية بلغة الواجهة ("الروسية"، "Chinese") */
+    public function originalLanguageName(?string $locale = null): ?string
+    {
+        return \App\Support\Languages::name($this->originalLanguageCode(), $locale);
+    }
+
     public function fullTextPublic(): bool
     {
         return in_array($this->rights_status, ['public_domain', 'licensed'], true);

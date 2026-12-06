@@ -74,6 +74,14 @@ class BookResource extends Resource
                     ->required()
                     ->live(),
 
+                // الكتاب المترجم: لغته الأصلية غير لغة النص المرفوع (ثروة الأمم بالعربية أصلها الإنجليزية)
+                Forms\Components\Select::make('original_language')
+                    ->label(__('Original language'))
+                    ->options(fn () => \App\Support\Languages::options())
+                    ->searchable()
+                    ->placeholder(__('Same as the book language'))
+                    ->helperText(__('For a translated book: the language it was first written in. Shown on the book page.')),
+
                 Forms\Components\Select::make('categories')
                     ->label(__('Categories'))
                     ->relationship('categories', 'slug')
