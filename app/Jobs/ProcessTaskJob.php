@@ -59,7 +59,9 @@ class ProcessTaskJob implements ShouldQueue
         $task->update(['status' => 'processing', 'attempts' => $task->attempts + 1, 'started_at' => $task->started_at ?? now()]);
         $result = $runner->execute($task);
 
-        if (! $result['success'] && $result['retryable'] && $this->attempts() < $this->tries) {
+        // الحد بمحاولات المهمة المحفوظة لا بمحاولات هذه الرسالة في الطابور: انتظار الجهاز المطفأ يرسل
+        // رسالة جديدة يبدأ عدّادها من الصفر، فكانت مهمة يعتذر عنها النموذج تُعاد بلا نهاية (23 مرة)
+        if (! $result['success'] && $result['retryable'] && $task->attempts < $this->tries) {
             // التوكنات المستهلكة في المحاولة الفاشلة تُحتسب أيضًا
             $task->update([
                 'status' => 'queued',
@@ -67,7 +69,7 @@ class ProcessTaskJob implements ShouldQueue
                 'input_tokens' => $task->input_tokens + $result['input_tokens'],
                 'output_tokens' => $task->output_tokens + $result['output_tokens'],
             ]);
-            $this->release(self::BACKOFF[min($this->attempts() - 1, count(self::BACKOFF) - 1)]);
+            $this->release(self::BACKOFF[min(max($task->attempts - 1, 0), count(self::BACKOFF) - 1)]);
 
             return;
         }

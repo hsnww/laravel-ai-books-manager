@@ -161,6 +161,30 @@ class LocalAiRelayTest extends TestCase
         $this->assertSame(0, AiRelayRequest::count());
     }
 
+    public function test_retries_stop_at_the_task_attempts_even_when_the_queue_message_is_new(): void
+    {
+        // رسالة جديدة في الطابور (عدّادها صفر) لمهمة استنفدت محاولاتها: كانت تُعاد بلا نهاية
+        config(['services.local_ai.base_url' => 'http://ollama.test:11434/v1/']);
+        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response(json_decode($this->ollamaReply('يرجى تزويدي بالنص.'), true))]);
+        \Illuminate\Support\Facades\Storage::fake('books');
+        \Illuminate\Support\Facades\Storage::disk('books')->put('extracted_texts/relaybook/f.txt', str_repeat('نص الغلاف. ', 40));
+        $book = Book::create(['book_identify' => 'relaybook', 'book_language' => 'ar']);
+        $run = ProcessingRun::create(['book_id' => $book->id, 'provider' => 'local', 'types' => ['summarize'], 'primary_language' => 'Arabic',
+            'languages' => [], 'skip_existing' => false, 'status' => 'running']);
+        $task = $run->tasks()->create(['type' => 'summarize', 'language' => 'Arabic', 'input_kind' => 'chapter', 'original_file' => 'f.txt',
+            'status' => 'queued', 'attempts' => 5]);
+
+        (new ProcessTaskJob($task->id))->handle(app(\App\Services\Batch\BatchRunner::class));
+
+        $this->assertSame(['failed', 6], [$task->fresh()->status, (int) $task->fresh()->attempts]);
+        $this->assertStringContainsString('لا سطر عنوان', $task->fresh()->error);
+
+        // الإعادة اليدوية تبدأ محاولات جديدة كاملة
+        Queue::fake();
+        app(\App\Services\Batch\BatchRunner::class)->retry($run->fresh());
+        $this->assertSame(['queued', 0], [$task->fresh()->status, (int) $task->fresh()->attempts]);
+    }
+
     public function test_relay_provider_is_batch_only_and_reports_the_machine_status(): void
     {
         $ai = app(AiProcessorService::class);

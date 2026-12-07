@@ -129,7 +129,8 @@ class BatchRunner
     public function retry(ProcessingRun $run, ?int $taskId = null): int
     {
         $count = $run->tasks()->where('status', 'failed')->when($taskId, fn ($q) => $q->where('id', $taskId))
-            ->update(['status' => 'pending', 'error' => null, 'finished_at' => null]);
+            // إعادة يدوية: محاولات جديدة كاملة (الحد يُحسب من محاولات المهمة)
+            ->update(['status' => 'pending', 'error' => null, 'finished_at' => null, 'attempts' => 0]);
         if ($count) {
             $run->update(['status' => 'running', 'finished_at' => null]);
             $this->advance($run);
