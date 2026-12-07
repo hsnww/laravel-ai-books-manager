@@ -7,6 +7,8 @@
 
     <title>{{ \App\Support\Site::name() }}</title>
     <meta name="description" content="{{ \App\Support\Site::description() }}">
+    {{-- الرابط القانوني: / و /index.php و ?lang=... صفحة واحدة عند Google --}}
+    <link rel="canonical" href="{{ route('home') }}">
     <meta property="og:site_name" content="{{ \App\Support\Site::name() }}">
     <meta property="og:title" content="{{ \App\Support\Site::name() }}">
     <meta property="og:description" content="{{ \App\Support\Site::description() }}">

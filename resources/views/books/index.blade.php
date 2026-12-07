@@ -7,6 +7,8 @@
 
     <title>{{ __('Library') }} - {{ \App\Support\Site::name() }}</title>
     <meta name="description" content="{{ \App\Support\Site::description() }}">
+    {{-- الرابط القانوني: التصنيف ورقم الصفحة فقط (البحث و/books/ ومعاملات اللغة نسخ من الصفحة نفسها) --}}
+    <link rel="canonical" href="{{ route('books.index', array_filter(['category' => is_string($c = request()->query('category')) && $c !== '' ? $c : null, 'page' => (int) request()->query('page') > 1 ? (int) request()->query('page') : null])) }}">
     <meta property="og:site_name" content="{{ \App\Support\Site::name() }}">
     <meta property="og:description" content="{{ \App\Support\Site::description() }}">
 

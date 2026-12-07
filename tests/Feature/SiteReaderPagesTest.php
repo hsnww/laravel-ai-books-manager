@@ -53,6 +53,22 @@ class SiteReaderPagesTest extends TestCase
         $page->assertDontSee(__('Processed Files'))->assertDontSee(__('Processing Types'));
     }
 
+    public function test_book_cards_link_to_the_language_page_and_lists_declare_canonical(): void
+    {
+        $this->book('direct', true, 2);
+        $direct = route('books.site.home', ['direct', 'arabic']);
+
+        // البطاقة تشير إلى صفحة اللغة مباشرة لا إلى /books/direct (تحويل مؤقت لا تفهرسه Google)
+        $home = $this->get('/?lang=ar')->assertOk();
+        $home->assertSee('href="' . $direct . '"', false)->assertDontSee('href="' . route('books.show', 'direct') . '"', false);
+        $home->assertSee('<link rel="canonical" href="' . route('home') . '">', false);
+
+        $this->get('/books?q=x&category=&page=1')->assertOk()
+            ->assertSee('<link rel="canonical" href="' . route('books.index') . '">', false);
+        $this->get('/books?page=2')->assertOk()
+            ->assertSee('<link rel="canonical" href="' . route('books.index', ['page' => 2]) . '">', false);
+    }
+
     public function test_long_contents_show_six_chapters_and_fold_the_rest(): void
     {
         $this->book('longbook', true, 13);

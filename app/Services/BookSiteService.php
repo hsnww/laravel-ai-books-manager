@@ -586,9 +586,17 @@ class BookSiteService
             $enhanced[$book->id] = (object) ['chapters' => $chapters, 'languages' => $languages->count()];
             $language = $this->normalizeLanguage($info?->language) ?? $this->normalizeLanguage($book->book_language) ?? 'English';
 
+            // الرابط المباشر لصفحة الكتاب باللغة التي كان /books/{كتاب} سيحوّل إليها (كما في defaultLanguage):
+            // الرابط العام يحوّل تحويلًا مؤقتًا، فتعدّه Google "صفحة تتضمن إعادة توجيه" ولا تفهرسه
+            if ($languages->isNotEmpty()) {
+                $this->ensureSlug($book);
+                $url = $this->url($book, $languages->contains($preferred) ? $preferred : $languages->first(), 'book');
+            }
+
             return (object) [
                 'book' => $book,
                 'info' => $info,
+                'url' => $url ?? route('books.show', $book->siteKey()),
                 'direction' => $this->direction($language),
                 'original_language' => $this->normalizeLanguage($book->book_language),
                 'chapters' => $chapters,

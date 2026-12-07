@@ -52,7 +52,7 @@
 
         <div class="mt-3 flex-1" dir="{{ $card->direction }}">
             <h3 class="text-base font-bold text-stone-900 dark:text-white leading-snug group-hover:text-blue-700 dark:group-hover:text-blue-300 line-clamp-2">
-                <a href="{{ route('books.show', $book->siteKey()) }}" class="after:absolute after:inset-0 after:rounded-2xl focus:outline-none">{{ $title }}</a>
+                <a href="{{ $card->url }}" class="after:absolute after:inset-0 after:rounded-2xl focus:outline-none">{{ $title }}</a>
             </h3>
             @if ($info?->subtitle)
                 <p class="mt-1 text-xs text-stone-500 dark:text-gray-400 leading-snug line-clamp-2">{{ $info->subtitle }}</p>
