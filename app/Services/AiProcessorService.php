@@ -71,6 +71,11 @@ class AiProcessorService
     /** أقصى عدد للأجزاء: المهمة كلها يجب أن تنتهي في مهلة العامل */
     public const LOCAL_MAX_PARTS = 8;
 
+    /** تكثيف النص الأطول من سياق النموذج المحلي (للملخص وأمثاله): طول الجزء، وأقصى عدد للأجزاء في الجولة */
+    public const LOCAL_CONDENSE_CHARS = 20000;
+
+    public const LOCAL_CONDENSE_MAX_PARTS = 12;
+
     public function __construct()
     {
         $this->apiKey = config('services.gemini.api_key');
@@ -284,7 +289,7 @@ class AiProcessorService
             
             // النص الأصلي بعد التوجيه (أو جزء منه، للنموذج المحلي والنص الطويل)
             $response = $this->checkLocalOutput($this->callOnText($originalText, $processingOptions,
-                fn (string $part, int $i, int $n) => $prompt . self::partNote($i, $n) . "\n\nالنص الأصلي:\n" . $part), $processingOptions);
+                fn (string $part, int $i, int $n) => $prompt . self::partNote($i, $n) . "\n\nالنص الأصلي:\n" . $part, condense: true), $processingOptions);
             
             if ($response['success']) {
                 Log::info('AI API call successful', [
@@ -664,10 +669,23 @@ class AiProcessorService
      * وكل جزء بطلب، ثم تُجمع الأجزاء بالترتيب. وكل ناتج يُفحص من التكرار.
      * $prompt(جزء النص، رقمه، عدد الأجزاء) يبني التوجيه؛ لجزء واحد يطابق التوجيه المعتاد تمامًا.
      */
-    private function callOnText(string $text, array $types, \Closure $prompt): array
+    private function callOnText(string $text, array $types, \Closure $prompt, bool $condense = false): array
     {
         $local = ($this->provider ?? config('services.ai.provider')) === 'local';
-        if (! $local || ! array_intersect($types, self::LOCAL_SPLIT_TYPES)) {
+        if (! $local) {
+            return $this->callAiModel($prompt($text, 1, 1));
+        }
+        if (! array_intersect($types, self::LOCAL_SPLIT_TYPES)) {
+            // الملخص والمقال ودليل القراءة... يحتاج النص كله في طلب واحد: الأطول من سياق النموذج يُكثَّف أولًا
+            // (لا للترجمة: الترجمة المكثفة ليست ترجمة)
+            if ($condense && mb_strlen($prompt($text, 1, 1)) > $this->localPromptBudget()) {
+                $condensed = $this->condenseForLocal($text, fn (string $t) => mb_strlen($prompt($t, 1, 1)) <= $this->localPromptBudget());
+                if (! $condensed['success']) {
+                    return $condensed;
+                }
+                $text = $condensed['text'];
+            }
+
             return $this->callAiModel($prompt($text, 1, 1));
         }
 
@@ -689,6 +707,61 @@ class AiProcessorService
         }
 
         return ['success' => true, 'text' => implode("\n\n", $out)];
+    }
+
+    /**
+     * أطول توجيه (بالحروف) يتسع له سياق النموذج المحلي مع مخرجه. تقدير متحفظ: نحو 2.5 حرف للتوكن
+     * (العربية أكثف من الإنجليزية)، ويُحجز للمخرج 4000 توكن وهامش صغير.
+     */
+    private function localPromptBudget(): int
+    {
+        $context = (int) config('services.local_ai.context') ?: 16384;
+
+        return (int) (max(2048, $context - 4000 - 512) * 2.5);
+    }
+
+    /**
+     * يكثّف نصًا أطول من سياق النموذج المحلي جزءًا جزءًا (كل جزء إلى نحو ربعه، بلغته، بلا عنوان)،
+     * ثم تُجمع الأجزاء المكثفة بالترتيب، فتعمل المهمة الأصلية (الملخص مثلًا) على الفصل كله لا على أوله.
+     * يكرر الجولة إن بقي النص طويلًا (كتاب كامل مثلًا)، بحد أقصى ثلاث جولات.
+     *
+     * @param  \Closure(string): bool  $fits
+     */
+    private function condenseForLocal(string $text, \Closure $fits): array
+    {
+        for ($round = 1; $round <= 3; $round++) {
+            $parts = self::splitText($text, self::LOCAL_CONDENSE_CHARS);
+            if (count($parts) > self::LOCAL_CONDENSE_MAX_PARTS) {
+                return ['success' => false, 'error' => 'النص أطول من أن يكثّفه النموذج المحلي (' . number_format(mb_strlen($text))
+                    . ' حرف، أكبر بكثير من فصل عادي): غالبًا دُمجت فيه عدة فصول، فقسّمه من مدير الملفات، أو عالجه بـ Gemini'];
+            }
+            Log::info('Local AI condensing long text', ['round' => $round, 'chars' => mb_strlen($text), 'parts' => count($parts)]);
+
+            $out = [];
+            $n = count($parts);
+            foreach ($parts as $i => $part) {
+                $k = $i + 1;
+                $response = $this->callLocalPart(<<<PROMPT
+                The following is part {$k}/{$n} of a longer text. Condense it to about a quarter of its length.
+                - Write in the same language as the text.
+                - Keep every main idea, argument, event, example, name, date and number, in the original order.
+                - No title, no introduction, no comments about the task: reply with the condensed text only.
+
+                TEXT:
+                {$part}
+                PROMPT, $part);
+                if (! $response['success']) {
+                    return ['success' => false, 'error' => 'تكثيف الجزء ' . $k . ' من ' . $n . ': ' . $response['error']];
+                }
+                $out[] = trim($response['text']);
+            }
+            $text = implode("\n\n", $out);
+            if ($fits($text)) {
+                return ['success' => true, 'text' => $text];
+            }
+        }
+
+        return ['success' => false, 'error' => 'النص أطول من سياق النموذج المحلي حتى بعد تكثيفه: عالجه بـ Gemini'];
     }
 
     /**

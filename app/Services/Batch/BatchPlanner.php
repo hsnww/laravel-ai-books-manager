@@ -89,9 +89,10 @@ class BatchPlanner
         };
         // مهمة أساسية ثم ترجماتها إلى اللغات الإضافية
         $withTranslations = function (array $primaryTask, bool $exists, callable $existsIn) use ($add, $extra, $skip) {
-            // الفصل بلا نص كافٍ: يُتخطى هو وترجماته (لا مصدر لها)
-            if ($tooShort = ($primaryTask['input_kind'] === 'chapter' && $primaryTask['chars'] < self::MIN_CHAPTER_CHARS)) {
-                $primaryTask = ['skipped' => true, 'too_short' => true] + $primaryTask;
+            // الفصل بلا نص كافٍ، أو صفحة فهرس/محتويات: يُتخطى هو وترجماته (لا مصدر لها)
+            $contents = (bool) ($primaryTask['contents'] ?? false);
+            if ($tooShort = ($primaryTask['input_kind'] === 'chapter' && ($contents || $primaryTask['chars'] < self::MIN_CHAPTER_CHARS))) {
+                $primaryTask = ['skipped' => true, 'too_short' => ! $contents] + $primaryTask;
             }
             // الأساسية الموجودة تُسجل متخطاة، وتبقى مصدر ترجماتها (يُعدّ "متخطى" اعتمادًا مكتملًا)
             $key = $add(($exists && $skip) ? ['skipped' => true] + $primaryTask : $primaryTask);
@@ -100,7 +101,7 @@ class BatchPlanner
                     'original_file' => $primaryTask['original_file'], 'input_files' => $primaryTask['input_files'] ?? null,
                     'depends_key' => $key, 'chars' => 0, 'source_type' => $primaryTask['type']];
                 $add(match (true) {
-                    $tooShort => ['skipped' => true, 'too_short' => true] + $t,
+                    $tooShort => ['skipped' => true, 'too_short' => ! $contents, 'contents' => $contents] + $t,
                     $skip && $existsIn($lang) => ['skipped' => true] + $t,
                     default => $t,
                 });
@@ -110,9 +111,10 @@ class BatchPlanner
         // أ) أنواع الفصول (الأساسية + ترجماتها)
         foreach (array_intersect($types, self::CHAPTER_TYPES) as $type) {
             foreach ($chapters as $file) {
-                $len = mb_strlen($this->inputs->chapter($book, $file));
+                $text = $this->inputs->chapter($book, $file);
                 $withTranslations(
-                    ['type' => $type, 'language' => $primary, 'input_kind' => 'chapter', 'original_file' => $file, 'chars' => $len],
+                    ['type' => $type, 'language' => $primary, 'input_kind' => 'chapter', 'original_file' => $file, 'chars' => mb_strlen($text),
+                        'contents' => self::isContentsPage($file, $text)],
                     $this->exists($book, $type, $file, $primary),
                     fn ($lang) => $this->exists($book, $type, $file, $lang),
                 );
@@ -154,9 +156,10 @@ class BatchPlanner
                         ->selectRaw('MAX(CHAR_LENGTH(summarized_text)) as l')->value('l');
                     continue;
                 }
-                $len = mb_strlen($this->inputs->chapter($book, $file));
-                if ($len < self::MIN_CHAPTER_CHARS) {
-                    continue; // لا ملخص لصفحة الغلاف وأمثالها
+                $text = $this->inputs->chapter($book, $file);
+                $len = mb_strlen($text);
+                if ($len < self::MIN_CHAPTER_CHARS || self::isContentsPage($file, $text)) {
+                    continue; // لا ملخص لصفحة الغلاف والفهرس وأمثالهما
                 }
                 $summaryChars += self::OUTPUT_TOKENS['summarize'] * 3;
                 if (! in_array($file, $plannedSummaries, true)) {
@@ -175,6 +178,26 @@ class BatchPlanner
         }
 
         return ['tasks' => $tasks, 'estimate' => $this->estimate($tasks, $o['provider'])];
+    }
+
+    /**
+     * صفحة فهرس أو محتويات أو كشّاف (لا محتوى يُلخص؛ النموذج يعتذر فتفشل المهمة وترجماتها):
+     * من اسم الملف ("0036_الفهرس.txt"، "Contents")، أو من النص: أغلب أسطره عناوين قصيرة تنتهي برقم صفحة.
+     */
+    public static function isContentsPage(string $file, string $text): bool
+    {
+        $name = trim(preg_replace(['/\.txt$/iu', '/^\d+[_\-\s]*/u'], '', basename($file)), " _-\t");
+        if (preg_match('/^(ال)?(فهرس|فهارس|محتويات)|^(table[\s_]+of[\s_]+)?contents$|^index$|^sommaire$|^(содержание|оглавление)$/iu', $name)) {
+            return true;
+        }
+
+        $lines = array_values(array_filter(array_map('trim', preg_split('/\R/u', $text)), fn ($l) => $l !== ''));
+        if (count($lines) < 8) {
+            return false;
+        }
+        $numbered = count(array_filter($lines, fn ($l) => mb_strlen($l) <= 120 && preg_match('/[\d٠-٩]+\s*$/u', $l)));
+
+        return $numbered / count($lines) >= 0.6;
     }
 
     /** ينشئ التشغيلة ومهامها (المتخطاة تُسجل "skipped" للشفافية) */
@@ -199,6 +222,7 @@ class BatchPlanner
                     'depends_on' => isset($t['depends_key']) ? ($ids[$t['depends_key']] ?? null) : null,
                     'status' => ($t['skipped'] ?? false) ? 'skipped' : 'pending',
                     'error' => match (true) {
+                        $t['contents'] ?? false => __('Table of contents or index: nothing to summarize'),
                         $t['too_short'] ?? false => __('No text to process (chapter too short)'),
                         $t['skipped'] ?? false => __('Already processed'),
                         default => null,

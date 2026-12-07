@@ -1141,6 +1141,7 @@
     "minutes": "دقيقة",
     "Free · runs on your own machine (slower)": "مجاني · يعمل على جهازك (أبطأ)",
     "No text to process (chapter too short)": "لا نص يُعالج (الفصل قصير جدًا)",
+    "Table of contents or index: nothing to summarize": "صفحة فهرس أو محتويات: لا محتوى يُلخَّص",
     "tasks skipped: chapters with almost no text (cover, dedication)": "مهمة متخطاة: فصول شبه خالية من النص (الغلاف، الإهداء)",
     "Processing machine is connected": "جهاز المعالجة متصل",
     "Processing machine is offline: tasks will wait until it connects": "جهاز المعالجة غير متصل: ستنتظر المهام حتى يتصل",

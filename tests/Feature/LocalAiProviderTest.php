@@ -169,6 +169,72 @@ class LocalAiProviderTest extends TestCase
         $this->assertSame(['pending'], $run->tasks()->where('original_file', '0002_فصل.txt')->pluck('status')->unique()->values()->all());
     }
 
+    public function test_contents_pages_are_skipped_with_their_translations(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('books');
+        $book = \App\Models\Book::create(['book_identify' => 'tocbook', 'book_language' => 'ar']);
+        $entries = implode("\n", array_map(fn ($i) => "الفصل {$i}: عنوان طويل بعض الشيء للفصل ........ " . ($i * 7), range(1, 40)));
+        \Illuminate\Support\Facades\Storage::disk('books')->put('extracted_texts/tocbook/0001_فصل.txt', str_repeat('نص الفصل. ', 100));
+        \Illuminate\Support\Facades\Storage::disk('books')->put('extracted_texts/tocbook/0036_الفهرس.txt', $entries);
+        // بلا اسم يدل عليه: يُعرف من أسطره المنتهية بأرقام الصفحات
+        \Illuminate\Support\Facades\Storage::disk('books')->put('extracted_texts/tocbook/0037_ملحق.txt', $entries);
+
+        $run = app(BatchPlanner::class)->create($book, ['types' => ['summarize'], 'primary_language' => 'Arabic',
+            'languages' => ['Arabic', 'English'], 'files' => null, 'skip_existing' => true, 'provider' => 'local'], null);
+
+        foreach (['0036_الفهرس.txt', '0037_ملحق.txt'] as $file) {
+            $tasks = $run->tasks()->where('original_file', $file)->get();
+            $this->assertCount(2, $tasks);
+            $this->assertSame(['skipped'], $tasks->pluck('status')->unique()->values()->all());
+            $this->assertSame(__('Table of contents or index: nothing to summarize'), $tasks->first()->error);
+        }
+        $this->assertSame(['pending'], $run->tasks()->where('original_file', '0001_فصل.txt')->pluck('status')->unique()->values()->all());
+
+        $this->assertTrue(BatchPlanner::isContentsPage('0002_Table of Contents.txt', 'x'));
+        $this->assertFalse(BatchPlanner::isContentsPage('0002_فهم الذات.txt', str_repeat("سطر من نص عادي بلا أرقام.\n", 20)));
+    }
+
+    public function test_a_chapter_longer_than_the_context_is_condensed_then_summarized(): void
+    {
+        \App\Models\Book::create(['book_identify' => 'hugebook', 'book_language' => 'ar']);
+        $text = $this->longChapter(100); // أطول من سياق 16384 توكن
+        $n = count(AiProcessorService::splitText($text, AiProcessorService::LOCAL_CONDENSE_CHARS));
+        $this->assertGreaterThan(1, $n);
+        $replies = Http::sequence();
+        for ($i = 1; $i <= $n; $i++) {
+            $replies->push($this->reply("خلاصة الجزء {$i} من الفصل."));
+        }
+        $replies->push($this->reply("العنوان: عنوان الفصل\n\nملخص الفصل كله."));
+        Http::fake(['*' => $replies]);
+
+        $ai = app(AiProcessorService::class)->useProvider('local')->captureOnly();
+        $result = $ai->runTask($text, 'summarize', 'Arabic', 'hugebook', 'f.txt');
+
+        $this->assertTrue($result['success'], (string) $result['error']);
+        $this->assertStringContainsString('ملخص الفصل كله', $ai->takeCaptured()[0]['text']);
+        Http::assertSentCount($n + 1);
+        $prompts = Http::recorded()->map(fn ($pair) => $pair[0]->data()['messages'][0]['content']);
+        $this->assertStringContainsString("part 1/{$n}", $prompts[0]);
+        $this->assertStringContainsString('فقرة 100:', $prompts[$n - 1]);
+        // الملخص يُكتب من الخلاصات كلها بالترتيب، لا من أول الفصل
+        $this->assertStringContainsString("خلاصة الجزء 1 من الفصل.\n\nخلاصة الجزء 2", $prompts[$n]);
+        $this->assertStringContainsString("خلاصة الجزء {$n}", $prompts[$n]);
+        $this->assertStringNotContainsString('فقرة 1:', $prompts[$n]);
+    }
+
+    public function test_translations_are_never_condensed(): void
+    {
+        \App\Models\Book::create(['book_identify' => 'hugebook', 'book_language' => 'ar']);
+        Http::fake(['*' => Http::response($this->reply("Title: Chapter\n\nTranslated."))]);
+
+        // الترجمة المكثفة ليست ترجمة: النص كله يُرسل كما هو
+        app(AiProcessorService::class)->useProvider('local')->captureOnly()
+            ->translateTask($this->longChapter(100), 'summarize', 'Arabic', 'English', 'hugebook', 'f.txt');
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $r) => str_contains($r['messages'][0]['content'], 'فقرة 100:') && str_contains($r['messages'][0]['content'], 'فقرة 1:'));
+    }
+
     /** فصل طويل من فقرات مرقمة (لمعرفة موضع كل فقرة بعد التقسيم) */
     private function longChapter(int $paragraphs = 40): string
     {
