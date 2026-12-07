@@ -29,5 +29,10 @@ scp deploy/docker-compose.prod.yml "$HOST:~/$DIR/docker-compose.prod.yml"
 echo "== نقل الصورة (مضغوطة)"
 docker save "$IMAGE" | gzip -1 | ssh "$HOST" 'gunzip | docker load'
 
-echo "== التشغيل"
+echo "== تشغيل الموقع أولًا"
+# العمّال ممهَلون حتى 15-30 دقيقة لإنهاء مهمتهم الجارية؛ لو استُبدلت الحاويات معًا بقي الموقع متوقفًا (502)
+# طوال الانتظار. فتُستبدل حاوية الموقع وحدها أولًا، ثم العمّال (والموقع يعمل).
+ssh "$HOST" "cd ~/$DIR && docker compose -f docker-compose.prod.yml up -d --no-deps app"
+
+echo "== استبدال العمّال (قد ينتظر حتى تنتهي المهمة الجارية)"
 ssh "$HOST" "cd ~/$DIR && docker compose -f docker-compose.prod.yml up -d --remove-orphans && docker image prune -f >/dev/null && docker compose -f docker-compose.prod.yml ps"
