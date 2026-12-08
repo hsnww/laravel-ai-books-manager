@@ -1205,12 +1205,12 @@
     "Select all": "تحديد الكل",
     "Clear all": "إلغاء الكل",
     "Choose at least one chapter.": "اختر فصلًا واحدًا على الأقل.",
-    "Every thread starts with a post introducing the book and its author, with the book link; later posts do not repeat them.": "كل سلسلة تبدأ بتغريدة تعرّف بالكتاب ومؤلفه مع رابط الكتاب، ولا تكررهما التغريدات التالية.",
+    "Every thread starts with a post introducing the book and its author, with the book link; later posts do not repeat them.": "كل سلسلة تبدأ بتغريدة تعرّف بالكتاب ومؤلفه مع رابطه، وبقية التغريدات أفكار فقط: بلا روابط ولا أرقام فصول أو عناوينها.",
     "A thread for each chapter": "سلسلة لكل فصل",
     "posts about the chapter, after the introduction": "تغريدات عن الفصل بعد تغريدة التعريف",
     "One thread for the book: one post per chapter": "سلسلة واحدة للكتاب: تغريدة لكل فصل",
-    "From the chapter summaries (missing ones are added); each post links to its chapter page.": "من ملخصات الفصول (تُضاف الناقصة)، وكل تغريدة برابط صفحة فصلها.",
     "One post per chapter": "تغريدة لكل فصل",
     "Per page": "في الصفحة",
-    "No books match \":q\".": "لا كتب تطابق «:q»."
+    "No books match \":q\".": "لا كتب تطابق «:q».",
+    "From the chapter summaries (missing ones are added). Only the first post carries the book link.": "من ملخصات الفصول (تُضاف الناقصة). رابط الكتاب في التغريدة الأولى فقط."
 }

@@ -4,11 +4,11 @@ namespace App\Support;
 
 /**
  * بنية سلسلة تغريدات X، تُلحق بتوجيه السلسلة المحفوظ في قاعدة البيانات (ai_prompts) ولا تعدّله:
- *   - التغريدة الأولى تعريف بالكتاب ومؤلفه مع رابط الكتاب {book_link}،
- *   - ثم لا يتكرر العنوان ولا المؤلف في بقية السلسلة.
+ *   - التغريدة الأولى تعريف بالكتاب ومؤلفه مع رابط الكتاب {book_link}، وهو الرابط الوحيد في السلسلة،
+ *   - ثم أفكار خالصة: بلا عنوان الكتاب ولا المؤلف، ولا رقم الفصل ولا عنوانه، ولا روابط.
  * نمطان:
- *   chapter      سلسلة عن فصل: تعريف ثم N تغريدات عن الفصل، والأخيرة تدعو إلى صفحة الفصل {link}.
- *   per_chapter  سلسلة عن الكتاب: تعريف ثم تغريدة لكل فصل تنتهي برابط صفحته {link:رقم}.
+ *   chapter      سلسلة عن فصل: تعريف ثم N تغريدات عن أفكاره.
+ *   per_chapter  سلسلة عن الكتاب: تعريف ثم تغريدة لكل فصل بأهم فكرة فيه.
  */
 class XThreadRules
 {
@@ -70,8 +70,8 @@ class XThreadRules
                     '# بنية السلسلة (تتقدم على أي تعليمات سابقة تخالفها)',
                     '- ' . ($total ? "عدد التغريدات {$total} بالضبط: " : '') . 'تغريدة تعريف، ثم تغريدة واحدة لكل فصل من الفصول الواردة في النص، بترتيبها.',
                     '- التغريدة 1: تعريف بالكتاب' . self::named($title, $author, true) . '، وجملة عما يتناوله ولماذا يستحق القراءة، وتنتهي بالرمز {book_link} كما هو (سيُستبدل برابط الكتاب).',
-                    '- كل تغريدة فصل تبدأ بعد رقمها بـ «الفصل N:» ثم أهم فكرة فيه بأسلوب يشوّق القارئ، وتنتهي بالرمز {link:N} كما هو، حيث N رقم الفصل بين القوسين في عنوانه (سيُستبدل برابط صفحة الفصل).',
-                    '- لا تكرر عنوان الكتاب ولا اسم المؤلف بعد التغريدة الأولى؛ قل «الكتاب» أو «المؤلف» إن احتجت.',
+                    '- كل تغريدة بعدها: أهم فكرة في فصلها، مكتوبة فكرةً قائمة بذاتها بأسلوب جذاب يناسب النشر في X.',
+                    ...self::ideasOnly(true),
                 ]);
             }
 
@@ -79,8 +79,8 @@ class XThreadRules
                 '# Thread structure (overrides any conflicting instruction above)',
                 '- ' . ($total ? "Exactly {$total} posts: " : '') . 'one introduction post, then one post for each chapter in the text, in order.',
                 '- Post 1 introduces the book' . self::named($title, $author, false) . ', with a sentence on what it covers and why it is worth reading, ending with the token {book_link} exactly as written (it will be replaced by the book link).',
-                '- Each chapter post starts, after its number, with "Chapter N:" and the chapter\'s key idea in an engaging way, and ends with the token {link:N} exactly as written, where N is the chapter number in brackets in its heading (it will be replaced by the chapter page link).',
-                '- Do not repeat the book title or the author\'s name after post 1; say "the book" or "the author" if needed.',
+                '- Each following post: the key idea of its chapter, written as a self-contained idea in an engaging style suited to X.',
+                ...self::ideasOnly(false),
             ]);
         }
 
@@ -90,9 +90,8 @@ class XThreadRules
                 '# بنية السلسلة (تتقدم على أي تعليمات سابقة تخالفها)',
                 "- عدد التغريدات {$total} بالضبط: تغريدة تعريف، ثم {$o['tweets']} تغريدات عن هذا الفصل.",
                 '- التغريدة 1: تعريف بالكتاب' . self::named($title, $author, true) . '، وخطّاف لما ستعرضه السلسلة من هذا الفصل، بلا مبالغة ولا ادعاء غير صحيح، وتنتهي بالرمز {book_link} كما هو (سيُستبدل برابط الكتاب).',
-                '- التغريدات التالية: فكرة واحدة من الفصل في كل تغريدة.',
-                '- التغريدة الأخيرة تدعو أيضًا لقراءة ملخص الفصل كاملًا في الموقع، وتنتهي بالرمز {link} كما هو (سيُستبدل برابط صفحة الفصل).',
-                '- لا تكرر عنوان الكتاب ولا اسم المؤلف بعد التغريدة الأولى؛ قل «الكتاب» أو «المؤلف» إن احتجت.',
+                '- التغريدات التالية: فكرة واحدة من الفصل في كل تغريدة، مكتوبة فكرةً قائمة بذاتها بأسلوب جذاب يناسب النشر في X.',
+                ...self::ideasOnly(true),
             ]);
         }
 
@@ -100,10 +99,23 @@ class XThreadRules
             '# Thread structure (overrides any conflicting instruction above)',
             "- Exactly {$total} posts: one introduction post, then {$o['tweets']} posts about this chapter.",
             '- Post 1 introduces the book' . self::named($title, $author, false) . ' with a hook for what the thread will show from this chapter, without exaggeration or false claims, ending with the token {book_link} exactly as written (it will be replaced by the book link).',
-            '- The following posts: one idea from the chapter per post.',
-            '- The last post also invites readers to read the full chapter summary on the website, ending with the token {link} exactly as written (it will be replaced by the chapter page link).',
-            '- Do not repeat the book title or the author\'s name after post 1; say "the book" or "the author" if needed.',
+            '- The following posts: one idea from the chapter per post, written as a self-contained idea in an engaging style suited to X.',
+            ...self::ideasOnly(false),
         ]);
+    }
+
+    /** ما بعد التغريدة الأولى: الفكرة وحدها، فالرابط والتعريف فيها */
+    private static function ideasOnly(bool $ar): array
+    {
+        return $ar ? [
+            '- رابط الكتاب في التغريدة الأولى فقط: لا روابط ولا رموز روابط في أي تغريدة بعدها.',
+            '- لا تذكر في التغريدات التالية رقم الفصل ولا عنوانه ولا عبارات مثل «في هذا الفصل».',
+            '- لا تكرر عنوان الكتاب ولا اسم المؤلف بعد التغريدة الأولى؛ قل «الكتاب» أو «المؤلف» إن احتجت.',
+        ] : [
+            '- The book link appears in post 1 only: no links or link tokens in any later post.',
+            '- In the later posts, do not mention chapter numbers or titles, or phrases such as "in this chapter".',
+            '- Do not repeat the book title or the author\'s name after post 1; say "the book" or "the author" if needed.',
+        ];
     }
 
     /** تقدير توكنات مخرج السلسلة */

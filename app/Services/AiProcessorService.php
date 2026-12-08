@@ -1522,10 +1522,9 @@ class AiProcessorService
                 throw new \RuntimeException(__('The thread could not be read from the model output.'));
             }
             $data = ['tweets' => $thread['tweets']];
-            // تغريدة لكل فصل: أرقام الفصول من روابطها ({link:3})، لوصف السلسلة وربط كل تغريدة بصفحة فصلها
-            preg_match_all('/\{link:(\d+)\}/u', implode("\n", $thread['tweets']), $linked);
-            if ($linked[1]) {
-                $data += ['mode' => 'per_chapter', 'chapters' => array_values(array_unique(array_map('intval', $linked[1])))];
+            // تغريدة لكل فصل: النمط وأرقام الفصول، لوصف السلسلة في صفحة السلاسل
+            if (($this->threadOptions['mode'] ?? null) === 'per_chapter') {
+                $data += ['mode' => 'per_chapter', 'chapters' => array_values(array_map('intval', (array) ($this->threadOptions['chapters'] ?? [])))];
             }
             $title = $thread['title'] ?: $title;
             $content = implode("

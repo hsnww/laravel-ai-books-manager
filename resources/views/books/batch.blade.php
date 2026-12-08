@@ -90,7 +90,7 @@
                             <label class="flex items-start gap-2">
                                 <input type="radio" value="per_chapter" x-model="threadMode" @change="dirty()" class="mt-1 border-gray-300">
                                 <span>{{ __('One thread for the book: one post per chapter') }}
-                                    <span class="block text-xs text-gray-500">{{ __('From the chapter summaries (missing ones are added); each post links to its chapter page.') }}</span>
+                                    <span class="block text-xs text-gray-500">{{ __('From the chapter summaries (missing ones are added). Only the first post carries the book link.') }}</span>
                                 </span>
                             </label>
                         </div>

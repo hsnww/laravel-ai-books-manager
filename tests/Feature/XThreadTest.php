@@ -78,7 +78,10 @@ class XThreadTest extends TestCase
 
         $perChapter = XThreadRules::apply($prompt, ['mode' => 'per_chapter', 'chapters' => [1, 2, 3]], 'arabic', 'كتاب الصبر', 'ابن حزم');
         $this->assertStringContainsString('عدد التغريدات 4 بالضبط', $perChapter);
-        $this->assertStringContainsString('{link:N}', $perChapter);
+        $this->assertStringNotContainsString('{link', $perChapter);
+        $this->assertStringContainsString('لا روابط ولا رموز روابط', $perChapter);
+        $this->assertStringContainsString('لا تذكر في التغريدات التالية رقم الفصل ولا عنوانه', $perChapter);
+        $this->assertStringNotContainsString('{link}', $chapter); // الرابط الوحيد في التغريدة الأولى
 
         $english = AiPrompt::where('prompt_type', 'x_thread')->where('language', 'english')->value('prompt_text');
         $this->assertStringNotContainsString('5 to 8 posts', XThreadRules::apply($english, null, 'english', 'Patience', 'Ibn Hazm'));
@@ -94,7 +97,7 @@ class XThreadTest extends TestCase
         $this->assertCount(3, $primary);
         $this->assertSame(['mode' => 'chapter', 'tweets' => 3, 'chapters' => []], $run->options['x_thread']);
 
-        $this->gemini("العنوان: الصبر\n1/4 تعريف بالكتاب {book_link}\n2/4 فكرة\n3/4 فكرة\n4/4 اقرأ الملخص {link}");
+        $this->gemini("العنوان: الصبر\n1/4 تعريف بالكتاب {book_link}\n2/4 فكرة\n3/4 فكرة\n4/4 فكرة أخيرة");
         $task = $primary->first();
         $task->update(['status' => 'processing']);
         $result = app(BatchRunner::class)->execute($task->fresh());

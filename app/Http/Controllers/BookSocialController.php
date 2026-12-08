@@ -94,7 +94,10 @@ class BookSocialController extends Controller
 
         // تغريدة لكل فصل: سلسلة عن الكتاب، وكل تغريدة برابط فصلها
         if (($thread->data['mode'] ?? null) === 'per_chapter') {
-            return [$home, __('One post per chapter') . ' · ' . count((array) ($thread->data['chapters'] ?? [])) . ' ' . __('chapters')];
+            // الترجمة لا تعرف أرقام الفصول: عددها تغريدات السلسلة عدا تغريدة التعريف
+            $count = count((array) ($thread->data['chapters'] ?? [])) ?: max(0, count($thread->tweets()) - 1);
+
+            return [$home, __('One post per chapter') . ' · ' . $count . ' ' . __('chapters')];
         }
 
         $number = $thread->chapterNumber();
