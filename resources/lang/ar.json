@@ -1201,5 +1201,14 @@
     "From the book": "من الكتاب",
     "General context, from outside the book": "توضيح عام، من خارج الكتاب",
     "From the assistant's general knowledge, not the book; it may contain errors.": "من المعرفة العامة للمساعد، لا من الكتاب، وقد يحتمل الخطأ.",
-    "General context": "توضيح عام"
+    "General context": "توضيح عام",
+    "Select all": "تحديد الكل",
+    "Clear all": "إلغاء الكل",
+    "Choose at least one chapter.": "اختر فصلًا واحدًا على الأقل.",
+    "Every thread starts with a post introducing the book and its author, with the book link; later posts do not repeat them.": "كل سلسلة تبدأ بتغريدة تعرّف بالكتاب ومؤلفه مع رابط الكتاب، ولا تكررهما التغريدات التالية.",
+    "A thread for each chapter": "سلسلة لكل فصل",
+    "posts about the chapter, after the introduction": "تغريدات عن الفصل بعد تغريدة التعريف",
+    "One thread for the book: one post per chapter": "سلسلة واحدة للكتاب: تغريدة لكل فصل",
+    "From the chapter summaries (missing ones are added); each post links to its chapter page.": "من ملخصات الفصول (تُضاف الناقصة)، وكل تغريدة برابط صفحة فصلها.",
+    "One post per chapter": "تغريدة لكل فصل"
 }

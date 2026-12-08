@@ -8,6 +8,7 @@ use App\Services\BookOutputsService;
 use App\Services\BookSiteService;
 use App\Services\ChapterFilesService;
 use App\Services\ProcessedFilesService;
+use App\Support\XThreadRules;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -66,6 +67,11 @@ class BatchPlanner
 
     private const THINKING_TOKENS_LOW = 300;
 
+    /** خيارات سلسلة X في التخطيط الجاري (لتقدير مخرجها) */
+    private ?array $thread = null;
+
+    private int $threadChapters = 0;
+
     public function __construct(
         private InputBuilder $inputs,
         private ChapterFilesService $files,
@@ -91,6 +97,10 @@ class BatchPlanner
         $chapters = $this->chapters($book, $o['files']);
         $skip = (bool) $o['skip_existing'];
         $map = $this->processed->map($book);
+        // سلسلة X: لكل فصل سلسلة (chapter)، أو سلسلة واحدة للكتاب بتغريدة لكل فصل من ملخصاتها (per_chapter)
+        $this->thread = XThreadRules::normalize($o['x_thread'] ?? null);
+        $this->threadChapters = count($chapters);
+        $threadPerChapter = in_array('x_thread', $types, true) && $this->thread['mode'] === 'per_chapter';
 
         $tasks = [];
         $add = function (array $t) use (&$tasks) {
@@ -122,6 +132,9 @@ class BatchPlanner
 
         // أ) أنواع الفصول (الأساسية + ترجماتها)
         foreach (array_intersect($types, self::CHAPTER_TYPES) as $type) {
+            if ($type === 'x_thread' && $threadPerChapter) {
+                continue; // من الملخصات أدناه
+            }
             foreach ($chapters as $file) {
                 $text = $this->inputs->chapter($book, $file);
                 $withTranslations(
@@ -158,6 +171,9 @@ class BatchPlanner
 
         // ب) من الملخصات: تُضاف الملخصات الناقصة باللغة الأساسية تلقائيًا
         $summaryTypes = array_values(array_intersect($types, self::SUMMARY_TYPES));
+        if ($threadPerChapter) {
+            $summaryTypes[] = 'x_thread';
+        }
         if ($summaryTypes) {
             $plannedSummaries = collect($tasks)->where('type', 'summarize')->where('language', $primary)
                 ->where('input_kind', 'chapter')->reject(fn ($t) => $t['skipped'] ?? false)->pluck('original_file')->all();
@@ -179,12 +195,16 @@ class BatchPlanner
                         'chars' => $len, 'auto' => true]);
                 }
             }
+            $merged = InputBuilder::mergedName($chapters);
             foreach ($summaryTypes as $type) {
+                $exists = $type === 'x_thread'
+                    ? fn ($lang) => $this->exists($book, 'x_thread', $merged, $lang) // سلسلة هذه الفصول بعينها
+                    : fn ($lang) => $this->bookLevelExists($book, $map, $type, $lang);
                 $withTranslations(
-                    ['type' => $type, 'language' => $primary, 'input_kind' => 'summaries', 'original_file' => InputBuilder::mergedName($chapters),
+                    ['type' => $type, 'language' => $primary, 'input_kind' => 'summaries', 'original_file' => $merged,
                         'input_files' => $chapters, 'chars' => $summaryChars],
-                    $this->bookLevelExists($book, $map, $type, $primary),
-                    fn ($lang) => $this->bookLevelExists($book, $map, $type, $lang),
+                    $exists($primary),
+                    $exists,
                 );
             }
         }
@@ -223,6 +243,7 @@ class BatchPlanner
                 'primary_language' => $o['primary_language'],
                 'languages' => array_values(array_diff($o['languages'], [$o['primary_language']])),
                 'files' => $o['files'], 'skip_existing' => $o['skip_existing'], 'status' => 'queued',
+                'options' => in_array('x_thread', $o['types'], true) ? ['x_thread' => XThreadRules::normalize($o['x_thread'] ?? null)] : null,
                 'estimated_cost' => $plan['estimate']['cost'], 'created_by' => $userId,
             ]);
 
@@ -333,6 +354,7 @@ class BatchPlanner
         return match ($type) {
             'translate', 'enhance' => (int) ($this->tokens($chars) * 1.1),
             'summarize' => min(max((int) ($this->tokens($chars) * 0.12), 200), 900),
+            'x_thread' => XThreadRules::outputTokens($this->thread, $this->threadChapters),
             default => self::OUTPUT_TOKENS[$type] ?? 800,
         };
     }

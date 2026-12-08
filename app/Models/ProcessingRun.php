@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class ProcessingRun extends Model
 {
     protected $fillable = [
-        'book_id', 'provider', 'types', 'primary_language', 'languages', 'files', 'skip_existing',
+        'book_id', 'provider', 'types', 'primary_language', 'languages', 'files', 'options', 'skip_existing',
         'status', 'tasks_total', 'tasks_done', 'tasks_failed', 'tasks_skipped',
         'estimated_cost', 'actual_cost', 'input_tokens', 'output_tokens', 'created_by', 'finished_at',
     ];
@@ -19,6 +19,7 @@ class ProcessingRun extends Model
         'types' => 'array',
         'languages' => 'array',
         'files' => 'array',
+        'options' => 'array',
         'skip_existing' => 'boolean',
         'estimated_cost' => 'float',
         'actual_cost' => 'float',

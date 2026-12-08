@@ -96,6 +96,18 @@ class BatchRunner
         $type = $task->type === 'book_article' ? 'blog_article' : $task->type;
 
         try {
+            if ($type === 'x_thread') {
+                $ai->threadOptions($run->options['x_thread'] ?? null);
+            }
+            if ($task->input_kind === 'summaries' && $type === 'x_thread') {
+                // تغريدة لكل فصل: الفصول الواردة فعلًا (ما له ملخص) بأرقامها
+                $text = $this->inputs->summaries($book, (array) $task->input_files, $run->primary_language, numbered: true);
+                preg_match_all('/^## \[(\d+)\]/mu', $text, $m);
+                $ai->threadOptions(['mode' => 'per_chapter', 'chapters' => array_map('intval', $m[1])] + ($run->options['x_thread'] ?? []));
+
+                return $ai->runTask($text, $type, $task->language, $book->book_identify, $task->original_file);
+            }
+
             return match ($task->input_kind) {
                 'chapter' => $ai->runTask($this->inputs->chapter($book, $task->original_file), $type, $task->language, $book->book_identify, $task->original_file),
                 'opening' => $ai->runTask($this->inputs->opening($book, (array) $task->input_files), $type, $task->language, $book->book_identify, $task->original_file),

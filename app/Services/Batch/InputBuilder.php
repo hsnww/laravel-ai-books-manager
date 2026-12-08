@@ -86,8 +86,11 @@ class InputBuilder
         return mb_substr(trim($text), 0, self::OPENING_CHARS);
     }
 
-    /** ملخصات الفصول المحددة بلغة معينة، بالترتيب ومع عناوين الفصول */
-    public function summaries(Book $book, array $files, string $language): string
+    /**
+     * ملخصات الفصول المحددة بلغة معينة، بالترتيب ومع عناوين الفصول.
+     * numbered: رقم الفصل بين قوسين في أول عنوانه ("## [3] العنوان")، لسلسلة X التي تربط كل تغريدة بصفحة فصلها.
+     */
+    public function summaries(Book $book, array $files, string $language, bool $numbered = false): string
     {
         $rows = DB::table('summarized_texts')->where('book_id', $book->id)
             ->whereIn('original_file', $files)
@@ -99,7 +102,8 @@ class InputBuilder
         foreach ($files as $file) {
             if ($row = $rows->get($file)) {
                 $title = trim((string) $row->title) ?: preg_replace(['/^\d+_/', '/\.txt$/', '/_/'], ['', '', ' '], $file);
-                $parts[] = "## {$title}\n\n" . trim($row->summarized_text);
+                $number = $numbered && preg_match('/^(\d+)_/', basename($file), $m) ? '[' . (int) $m[1] . '] ' : '';
+                $parts[] = "## {$number}{$title}\n\n" . trim($row->summarized_text);
             }
         }
         if ($parts === []) {

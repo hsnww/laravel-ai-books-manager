@@ -9,6 +9,7 @@ use App\Services\Batch\BatchPlanner;
 use App\Services\Batch\BatchRunner;
 use App\Services\BookSiteService;
 use App\Services\ChapterFilesService;
+use App\Support\XThreadRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -179,6 +180,8 @@ class BookBatchController extends Controller
             'files.*' => ['string', 'max:255'],
             'skip_existing' => ['boolean'],
             'provider' => ['required', 'in:' . implode(',', $providers)],
+            'x_thread_mode' => ['nullable', 'in:' . implode(',', XThreadRules::MODES)],
+            'x_thread_tweets' => ['nullable', 'integer', 'min:' . XThreadRules::MIN_TWEETS, 'max:' . XThreadRules::MAX_TWEETS],
         ]);
 
         return [
@@ -188,6 +191,7 @@ class BookBatchController extends Controller
             'files' => ! empty($data['files']) ? array_map('basename', $data['files']) : null,
             'skip_existing' => (bool) ($data['skip_existing'] ?? true),
             'provider' => $data['provider'],
+            'x_thread' => XThreadRules::normalize(['mode' => $data['x_thread_mode'] ?? null, 'tweets' => $data['x_thread_tweets'] ?? null]),
         ];
     }
 

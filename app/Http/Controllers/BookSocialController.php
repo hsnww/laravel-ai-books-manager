@@ -29,10 +29,15 @@ class BookSocialController extends Controller
             ->map(function (BookExtra $thread) use ($book) {
                 $language = $this->site->normalizeLanguage($thread->language) ?? 'Arabic';
                 [$url, $scope] = $this->target($book, $language, $thread);
-                $link = $url . (str_contains($url, '?') ? '&' : '?') . http_build_query([
+                $track = fn (string $u) => $u . (str_contains($u, '?') ? '&' : '?') . http_build_query([
                     'utm_source' => 'x', 'utm_medium' => 'social', 'utm_campaign' => 'thread-' . $thread->id,
                 ]);
-                $tweets = array_map(fn ($t) => $this->fill($t, $link), $thread->tweets());
+                $link = $track($url);
+                $links = [
+                    'book' => $track($this->site->url($book, $language, 'book')),
+                    'chapter' => fn (int $n) => $track($this->chapterUrl($book, $language, $n) ?? $this->site->url($book, $language, 'book')),
+                ];
+                $tweets = array_map(fn ($t) => $this->fill($t, $link, $links), $thread->tweets());
 
                 return (object) [
                     'id' => $thread->id,
@@ -65,9 +70,12 @@ class BookSocialController extends Controller
     /**
      * الرابط والحساب الحاليان مكان الرمزين. بلا حساب مضبوط تُحذف عبارة الحساب ولا يبقى الرمز ظاهرًا.
      */
-    private function fill(string $tweet, string $link): string
+    private function fill(string $tweet, string $link, array $links): string
     {
         $handle = \App\Support\Site::xHandle();
+        // {book_link}: واجهة الكتاب (تغريدة التعريف)، {link:3}: صفحة الفصل 3 (تغريدة لكل فصل)
+        $tweet = str_replace('{book_link}', $links['book'], $tweet);
+        $tweet = preg_replace_callback('/\{link:(\d+)\}/u', fn ($m) => $links['chapter']((int) $m[1]), $tweet);
         $tweet = str_replace('{link}', $link, $tweet);
         $tweet = $handle !== '' ? str_replace('{handle}', $handle, $tweet) : str_replace('{handle}', '', $tweet);
 
@@ -84,6 +92,11 @@ class BookSocialController extends Controller
     {
         $home = $this->site->url($book, $language, 'book');
 
+        // تغريدة لكل فصل: سلسلة عن الكتاب، وكل تغريدة برابط فصلها
+        if (($thread->data['mode'] ?? null) === 'per_chapter') {
+            return [$home, __('One post per chapter') . ' · ' . count((array) ($thread->data['chapters'] ?? [])) . ' ' . __('chapters')];
+        }
+
         $number = $thread->chapterNumber();
         if ($number === null) {
             return [$home, count($thread->chapterNumbers()) > 1
@@ -91,18 +104,35 @@ class BookSocialController extends Controller
                 : __('Whole book')];
         }
 
-        $chapter = $this->site->outline($book, $language)->firstWhere('number', $number);
+        $chapter = $this->chapter($book, $language, $number);
         if (! $chapter) {
             return [$home, __('Chapter :n', ['n' => $number])];
         }
 
+        return [$this->chapterUrl($book, $language, $number) ?? $home, $chapter->title];
+    }
+
+    /** صفحة الفصل المنشورة: نصه إن كان منشورًا للعامة، وإلا ملخصه أو نقاطه */
+    private function chapterUrl(Book $book, string $language, int $number): ?string
+    {
+        $chapter = $this->chapter($book, $language, $number);
         $page = match (true) {
+            ! $chapter => null,
             $book->fullTextPublic() && $chapter->has_text => 'chapter',
             $chapter->has_summary => 'summary',
             $chapter->has_key_points => 'key_point',
             default => null,
         };
 
-        return [$page ? $this->site->url($book, $language, $page, $chapter) : $home, $chapter->title];
+        return $page ? $this->site->url($book, $language, $page, $chapter) : null;
+    }
+
+    private array $outlines = [];
+
+    private function chapter(Book $book, string $language, int $number): ?object
+    {
+        $this->outlines[$language] ??= $this->site->outline($book, $language);
+
+        return $this->outlines[$language]->firstWhere('number', $number);
     }
 }

@@ -81,6 +81,16 @@ class AiProcessorService
         $this->apiKey = config('services.gemini.api_key');
     }
 
+    /** نمط سلسلة X وعدد تغريداتها (XThreadRules)؛ null = الافتراضي: سلسلة عن الفصل */
+    private ?array $threadOptions = null;
+
+    public function threadOptions(?array $options): static
+    {
+        $this->threadOptions = $options;
+
+        return $this;
+    }
+
     /** يختار المزوّد لهذا الطلب (يختاره المستخدم من صفحة المعالجة) */
     public function useProvider(?string $provider): static
     {
@@ -473,6 +483,11 @@ class AiProcessorService
                     $promptText, $searchOption, $book, $prompt->language === 'arabic' ? 'arabic' : 'english',
                     $bookInfo?->title, $bookInfo?->author
                 );
+                // بنية السلسلة: تعريف بالكتاب ورابطه أولًا، ثم بلا تكرار للعنوان والمؤلف، بالنمط والعدد المختارين
+                if ($searchOption === 'x_thread') {
+                    $promptText = \App\Support\XThreadRules::apply($promptText, $this->threadOptions,
+                        $prompt->language === 'arabic' ? 'arabic' : 'english', $bookInfo?->title, $bookInfo?->author);
+                }
                 $combinedPrompt .= $promptText . "\n\n";
             } else {
                 Log::error('No prompt found for type: ' . $searchOption);
@@ -546,7 +561,7 @@ class AiProcessorService
         Translate the following text from {$fromLanguage} into {$language}.
         {$format}- Keep exactly the same structure: headings, lists, numbering, paragraphs, line breaks and emphasis.
         - If the first line starts with "Title:", keep the word "Title:" exactly as written (in English) and translate only the title after it.
-        - Keep these tokens exactly as written, untranslated: {link} and {handle}.
+        - Keep these tokens exactly as written, untranslated: {link}, {book_link}, {link:N} (N is a number) and {handle}.
         - Keep separator lines (such as --- or numbering like 1/ 2/) as they are.
         - If a line starts with a label such as "Keywords:" or "الكلمات المفتاحية:", translate the label and the keywords.
         - Use the conventional spelling of names in {$language}. Translate faithfully; add nothing and leave nothing out.
@@ -1507,6 +1522,11 @@ class AiProcessorService
                 throw new \RuntimeException(__('The thread could not be read from the model output.'));
             }
             $data = ['tweets' => $thread['tweets']];
+            // تغريدة لكل فصل: أرقام الفصول من روابطها ({link:3})، لوصف السلسلة وربط كل تغريدة بصفحة فصلها
+            preg_match_all('/\{link:(\d+)\}/u', implode("\n", $thread['tweets']), $linked);
+            if ($linked[1]) {
+                $data += ['mode' => 'per_chapter', 'chapters' => array_values(array_unique(array_map('intval', $linked[1])))];
+            }
             $title = $thread['title'] ?: $title;
             $content = implode("
 

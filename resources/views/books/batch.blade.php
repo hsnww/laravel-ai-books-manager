@@ -21,6 +21,8 @@
           'provider' => $defaultProvider,
           'labels' => $labels,
           'languages' => $languages,
+          'allTypes' => array_merge($groups['chapter'], $groups['book']),
+          'threadTweets' => \App\Support\XThreadRules::DEFAULT_TWEETS,
       ]))">
 
 <div class="max-w-5xl mx-auto px-4 py-6">
@@ -54,7 +56,10 @@
         <div class="space-y-5">
             {{-- الأنواع --}}
             <section class="bg-white rounded-xl ring-1 ring-gray-200 p-5">
-                <h2 class="font-semibold text-gray-900 mb-3"><i class="fas fa-tasks me-1.5 text-blue-500"></i>{{ __('Outputs') }}</h2>
+                <h2 class="font-semibold text-gray-900 mb-3"><i class="fas fa-tasks me-1.5 text-blue-500"></i>{{ __('Outputs') }}
+                    <button type="button" @click="types = [...cfg.allTypes]; dirty()" class="ms-2 text-xs font-normal text-blue-700 hover:underline">{{ __('Select all') }}</button>
+                    <button type="button" @click="types = []; dirty()" class="ms-1 text-xs font-normal text-gray-500 hover:underline">{{ __('Clear all') }}</button>
+                </h2>
                 <div class="grid sm:grid-cols-2 gap-5">
                     <div>
                         <p class="text-xs font-semibold text-gray-500 mb-2">{{ __('For each chapter') }}</p>
@@ -68,6 +73,27 @@
                                 </span>
                             </label>
                         @endforeach
+
+                        {{-- سلسلة X: نمطها وعدد تغريداتها --}}
+                        <div x-show="types.includes('x_thread')" x-cloak class="mt-2 ms-6 rounded-lg bg-sky-50 ring-1 ring-sky-200 p-3 space-y-2 text-sm">
+                            <p class="text-xs text-sky-900">{{ __('Every thread starts with a post introducing the book and its author, with the book link; later posts do not repeat them.') }}</p>
+                            <label class="flex items-start gap-2">
+                                <input type="radio" value="chapter" x-model="threadMode" @change="dirty()" class="mt-1 border-gray-300">
+                                <span>{{ __('A thread for each chapter') }}
+                                    <span class="flex items-center gap-1.5 mt-1 text-xs text-gray-600">
+                                        <input type="number" x-model.number="threadTweets" @change="dirty()" min="{{ \App\Support\XThreadRules::MIN_TWEETS }}" max="{{ \App\Support\XThreadRules::MAX_TWEETS }}"
+                                               :disabled="threadMode !== 'chapter'" class="w-16 rounded-md border-gray-300 text-sm py-0.5 disabled:opacity-50">
+                                        {{ __('posts about the chapter, after the introduction') }}
+                                    </span>
+                                </span>
+                            </label>
+                            <label class="flex items-start gap-2">
+                                <input type="radio" value="per_chapter" x-model="threadMode" @change="dirty()" class="mt-1 border-gray-300">
+                                <span>{{ __('One thread for the book: one post per chapter') }}
+                                    <span class="block text-xs text-gray-500">{{ __('From the chapter summaries (missing ones are added); each post links to its chapter page.') }}</span>
+                                </span>
+                            </label>
+                        </div>
                     </div>
                     <div>
                         <p class="text-xs font-semibold text-gray-500 mb-2">{{ __('About the whole book') }}</p>
@@ -97,8 +123,8 @@
                     </select>
                 </label>
                 <p class="text-sm mb-2">{{ __('Other languages (translated from the primary outputs)') }}
-                    <button type="button" @click="languages = Object.keys(cfg.languages).filter(l => l !== primary); dirty()" class="ms-2 text-xs text-blue-700 hover:underline">{{ __('All') }}</button>
-                    <button type="button" @click="languages = []; dirty()" class="ms-1 text-xs text-gray-500 hover:underline">{{ __('None') }}</button>
+                    <button type="button" @click="languages = Object.keys(cfg.languages).filter(l => l !== primary); dirty()" class="ms-2 text-xs text-blue-700 hover:underline">{{ __('Select all') }}</button>
+                    <button type="button" @click="languages = []; dirty()" class="ms-1 text-xs text-gray-500 hover:underline">{{ __('Clear all') }}</button>
                 </p>
                 <div class="flex flex-wrap gap-2">
                     <template x-for="(native, name) in cfg.languages" :key="name">
@@ -116,9 +142,18 @@
                 <h2 class="font-semibold text-gray-900 mb-3"><i class="fas fa-list-ol me-1.5 text-blue-500"></i>{{ __('Chapters') }}
                     <span class="text-sm font-normal text-gray-500" x-text="'(' + (allChapters ? cfg.chapters.length : files.length) + ' / ' + cfg.chapters.length + ')'"></span>
                 </h2>
-                <label class="inline-flex items-center gap-2 text-sm mb-2">
-                    <input type="checkbox" x-model="allChapters" @change="dirty()" class="rounded border-gray-300">{{ __('All chapters') }}
-                </label>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-sm">
+                    <label class="inline-flex items-center gap-2">
+                        <input type="checkbox" x-model="allChapters" @change="dirty()" class="rounded border-gray-300">{{ __('All chapters') }}
+                    </label>
+                    <template x-if="!allChapters">
+                        <span>
+                            <button type="button" @click="files = cfg.chapters.map(c => c.file); dirty()" class="text-xs text-blue-700 hover:underline">{{ __('Select all') }}</button>
+                            <button type="button" @click="files = []; dirty()" class="ms-1 text-xs text-gray-500 hover:underline">{{ __('Clear all') }}</button>
+                        </span>
+                    </template>
+                </div>
+                <p x-show="!allChapters && !files.length" x-cloak class="text-xs text-amber-700 mb-2">{{ __('Choose at least one chapter.') }}</p>
                 <div x-show="!allChapters" x-cloak class="max-h-64 overflow-y-auto grid sm:grid-cols-2 gap-1 text-sm">
                     <template x-for="c in cfg.chapters" :key="c.file">
                         <label class="flex items-center gap-2 py-0.5">
@@ -155,7 +190,7 @@
                     <span>{{ __('Skip outputs that already exist') }}</span>
                 </label>
 
-                <button type="button" @click="estimate()" :disabled="busy || !types.length"
+                <button type="button" @click="estimate()" :disabled="busy || !types.length || (!allChapters && !files.length)"
                         class="w-full px-4 py-2 rounded-lg bg-white ring-1 ring-blue-300 text-blue-700 hover:bg-blue-50 disabled:opacity-50">
                     <i class="fas" :class="busy && !starting ? 'fa-spinner fa-spin' : 'fa-calculator'"></i> {{ __('Estimate cost') }}
                 </button>
@@ -218,6 +253,8 @@
                 .filter(l => l !== cfg.primary && l in cfg.languages),
             allChapters: true,
             files: cfg.chapters.map(c => c.file),
+            threadMode: 'chapter',
+            threadTweets: cfg.threadTweets,
             skip: true,
             provider: cfg.provider,
             est: null,
@@ -236,6 +273,8 @@
                     files: this.allChapters ? [] : this.files,
                     skip_existing: this.skip,
                     provider: this.provider,
+                    x_thread_mode: this.threadMode,
+                    x_thread_tweets: this.threadTweets,
                 };
             },
 
