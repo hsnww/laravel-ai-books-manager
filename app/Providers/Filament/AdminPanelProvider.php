@@ -29,6 +29,9 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
+            // جرس الإشعارات: تسجيل الأعضاء الجدد وغيرها (يتحدث كل دقيقة)
+            ->databaseNotifications()
+            ->databaseNotificationsPolling('60s')
             ->colors([
                 'primary' => Color::Amber,
             ])

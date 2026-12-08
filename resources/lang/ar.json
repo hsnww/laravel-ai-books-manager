@@ -1286,5 +1286,9 @@
     "No transactions yet.": "لا حركات بعد.",
     "Answer": "جواب",
     "Paid": "مدفوع",
-    "Details": "التفاصيل"
+    "Details": "التفاصيل",
+    ":n members deleted.": "حُذف :n من الأعضاء.",
+    "Skipped (yourself or a super admin): :names": "لم يُحذف (حسابك أو مدير عام): :names",
+    "New member: :name": "عضو جديد: :name",
+    "Open": "فتح"
 }

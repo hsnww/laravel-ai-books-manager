@@ -135,6 +135,20 @@ class UserResource extends Resource
                 Tables\Actions\DeleteAction::make()
                     // لا يحذف المدير نفسه، ولا آخر مدير عام
                     ->hidden(fn (User $record) => $record->is(auth()->user()) || self::isLastSuperAdmin($record)),
+            ])
+            ->bulkActions([
+                Tables\Actions\DeleteBulkAction::make()
+                    ->visible(fn () => auth()->user()?->hasRole('super_admin'))
+                    // لا يحذف المدير نفسه ولا أي مدير عام بالحذف المتعدد (يُحذف المدير العام منفردًا بعد نقل الدور)
+                    ->action(function (\Illuminate\Database\Eloquent\Collection $records) {
+                        [$skipped, $deletable] = $records->partition(fn (User $u) => $u->is(auth()->user()) || $u->hasRole('super_admin'));
+                        $deletable->each->delete();
+                        \Filament\Notifications\Notification::make()
+                            ->title(__(':n members deleted.', ['n' => $deletable->count()]))
+                            ->body($skipped->isNotEmpty() ? __('Skipped (yourself or a super admin): :names', ['names' => $skipped->pluck('name')->implode('، ')]) : null)
+                            ->success()->send();
+                    })
+                    ->deselectRecordsAfterCompletion(),
             ]);
     }
 
