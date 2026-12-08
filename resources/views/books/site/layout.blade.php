@@ -134,6 +134,10 @@
 
     <x-site-footer />
 
+    @if (\App\Services\BookChatService::canUse(auth()->user()))
+        @include('books.site.partials.chat')
+    @endif
+
     @stack('scripts')
 </body>
 </html>

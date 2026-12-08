@@ -620,6 +620,33 @@ class AiProcessorService
         }
     }
 
+    /** طلب محادثة جارٍ: تعليمات النظام والرسائل وسقف المخرج (null: طلب عادي بنص واحد) */
+    private ?array $chat = null;
+
+    /**
+     * محادثة متعددة الرسائل (Gemini أو Claude): تعليمات نظام ثابتة (تُخزَّن مؤقتًا لدى المزوّد فتقل
+     * تكلفة الأسئلة التالية) ثم الرسائل [['role' => user|assistant, 'content' => ...], ...].
+     * الجواب الذي يبلغ السقف يُعاد مقطوعًا (truncated) لا خطأً.
+     */
+    public function chat(string $system, array $messages, int $maxTokens): array
+    {
+        $this->usage = ['input' => 0, 'output' => 0];
+        $this->chat = ['system' => $system, 'messages' => $messages, 'max' => $maxTokens, 'truncated' => false];
+        $this->lowThinking = true;
+        try {
+            $result = match ($this->provider ?? config('services.ai.provider')) {
+                'claude' => $this->callClaudeAPI(''),
+                'local' => ['success' => false, 'error' => 'The local model is not available for chat'],
+                default => $this->callGeminiAPI(''),
+            };
+
+            return $result + ['input_tokens' => $this->usage['input'], 'output_tokens' => $this->usage['output'], 'truncated' => $this->chat['truncated']];
+        } finally {
+            $this->chat = null;
+            $this->lowThinking = false;
+        }
+    }
+
     /**
      * يرسل الطلب إلى مزوّد الذكاء الاصطناعي المختار في AI_PROVIDER (claude أو gemini).
      * يعيد دائمًا: ['success' => true, 'text' => ...] أو ['success' => false, 'error' => ...]
@@ -1060,8 +1087,12 @@ class AiProcessorService
             $client = new AnthropicClient(apiKey: $apiKey);
 
             $message = $client->beta->messages->create(
-                maxTokens: config('services.anthropic.max_tokens'),
-                messages: [['role' => 'user', 'content' => $this->cleanText($prompt)]],
+                maxTokens: $this->chat['max'] ?? config('services.anthropic.max_tokens'),
+                messages: $this->chat
+                    ? array_map(fn ($m) => ['role' => $m['role'], 'content' => $this->cleanText($m['content'])], $this->chat['messages'])
+                    : [['role' => 'user', 'content' => $this->cleanText($prompt)]],
+                // تعليمات المحادثة ثابتة لكل كتاب: تُخزَّن مؤقتًا فتُحتسب الأسئلة التالية بسعر أقل
+                system: $this->chat ? [['type' => 'text', 'text' => $this->chat['system'], 'cache_control' => ['type' => 'ephemeral']]] : null,
                 model: $model,
                 // الترجمة: جهد منخفض (لا تحتاج تفكيرًا طويلًا)
                 outputConfig: ['effort' => $this->lowThinking ? 'low' : config('services.anthropic.effort')],
@@ -1082,8 +1113,10 @@ class AiProcessorService
                 return ['success' => false, 'error' => 'رفض النموذج معالجة هذا النص'];
             }
 
-            // نص مقطوع أسوأ من خطأ واضح: لا نحفظ ترجمة أو تحسينًا ناقصًا
-            if ($message->stopReason === 'max_tokens') {
+            // نص مقطوع أسوأ من خطأ واضح: لا نحفظ ترجمة أو تحسينًا ناقصًا (جواب المحادثة يُعرض مقطوعًا)
+            if ($message->stopReason === 'max_tokens' && $this->chat) {
+                $this->chat['truncated'] = true;
+            } elseif ($message->stopReason === 'max_tokens') {
                 return ['success' => false, 'error' => 'النص الناتج تجاوز الحد الأقصى (ANTHROPIC_MAX_TOKENS)'];
             }
 
@@ -1139,8 +1172,12 @@ class AiProcessorService
 
             $generationConfig = [
                 'temperature' => 0.7,
-                'maxOutputTokens' => 16000,
+                'maxOutputTokens' => $this->chat['max'] ?? 16000,
             ];
+            $contents = $this->chat
+                ? array_map(fn ($m) => ['role' => $m['role'] === 'assistant' ? 'model' : 'user', 'parts' => [['text' => $this->cleanText($m['content'])]]], $this->chat['messages'])
+                : [['parts' => [['text' => $cleanPrompt]]]];
+            $extra = $this->chat ? ['systemInstruction' => ['parts' => [['text' => $this->chat['system']]]]] : [];
             // الترجمة لا تحتاج "تفكيرًا" طويلًا: كان نحو 75% من تكلفتها توكنات تفكير
             if ($this->lowThinking) {
                 $generationConfig['thinkingConfig'] = ['thinkingLevel' => 'low'];
@@ -1148,16 +1185,10 @@ class AiProcessorService
             $send = fn (array $config) => Http::withHeaders([
                 'Content-Type' => 'application/json',
                 'X-goog-api-key' => $this->apiKey
-            ])->timeout(300)->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
-                'contents' => [
-                    [
-                        'parts' => [
-                            ['text' => $cleanPrompt]
-                        ]
-                    ]
-                ],
+            ])->timeout($this->chat ? 90 : 300)->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
+                'contents' => $contents,
                 'generationConfig' => $config,
-            ]);
+            ] + $extra);
 
             $response = $send($generationConfig);
             // نموذج لا يقبل ضبط التفكير: نعيد الطلب بدونه بدل أن تفشل الترجمة
@@ -1189,7 +1220,9 @@ class AiProcessorService
             }
 
             $candidate = $response->json('candidates.0');
-            if (($candidate['finishReason'] ?? null) === 'MAX_TOKENS') {
+            if (($candidate['finishReason'] ?? null) === 'MAX_TOKENS' && $this->chat) {
+                $this->chat['truncated'] = true;
+            } elseif (($candidate['finishReason'] ?? null) === 'MAX_TOKENS') {
                 return ['success' => false, 'error' => 'النص الناتج تجاوز الحد الأقصى — اختر "ملفات متعددة" لمعالجة كل فصل وحده'];
             }
 

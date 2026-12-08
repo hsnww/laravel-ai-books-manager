@@ -67,6 +67,14 @@ return [
         ],
     ],
 
+    // المحادثة مع الكتاب. enabled_for: super_admin (تجربة) | users (كل المسجلين) | off
+    'book_chat' => [
+        'enabled_for' => env('BOOK_CHAT_ENABLED_FOR', 'super_admin'),
+        'provider' => env('BOOK_CHAT_PROVIDER', 'gemini'),
+        // سقف التكلفة اليومية لكل المحادثات بالدولار: عند بلوغه تتوقف الميزة حتى الغد
+        'daily_budget' => (float) env('BOOK_CHAT_DAILY_BUDGET', 3),
+    ],
+
     // نموذج مفتوح على جهاز محلي بواجهة متوافقة مع OpenAI (Ollama أو LM Studio).
     // يظهر مزوّدًا ("local") فقط حين يُضبط LOCAL_AI_BASE_URL، مثل http://192.168.1.20:11434/v1
     'local_ai' => [
