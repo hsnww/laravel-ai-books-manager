@@ -256,34 +256,102 @@ class BookChatService
         return implode("\n\n", $parts);
     }
 
-    /** أقرب مقاطع النص الأصلي إلى السؤال، وما يخص الفصل المذكور فيه أولًا */
+    /**
+     * أقرب مقاطع النص الأصلي إلى السؤال، وما يخص الفصل المذكور فيه أولًا.
+     *
+     * لا يستعمل فهرس FULLTEXT: مطابقة "أي كلمة" فيه تمر على مقاطع كل الكتب وترتّب آلافها بنصوصها،
+     * وقد أنهكت خادم الإنتاج (نواة واحدة وذاكرة 2 غ.ب) حتى توقف. هنا تُقرأ مقاطع هذا الكتاب وحده
+     * (فهرس book_id, kind) دفعة بعد دفعة، وتُرتّب في PHP بوزن ندرة الكلمة في الكتاب، ثم تُجلب نصوص الفائزة فقط.
+     */
     private function evidence(Book $book, string $question, User $user): array
     {
-        $base = fn () => DB::table('search_chunks')->where('book_id', $book->id)->where('kind', 'original')
-            ->when(! $user->canManageBooks(), fn ($q) => $q->where('hidden', false));
-        $terms = array_slice(SearchText::terms($question), 0, 10);
-        $match = implode(' ', array_map(fn ($t) => '"' . $t . '"', $terms)); // أي كلمة (لا كلها)
-        $chunks = collect();
-
-        try {
-            $q = strtr($question, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
-            if (preg_match('/(?:الفصل|فصل|chapter)\s*(?:رقم\s*)?(\d+)/iu', $q, $m)) {
-                $query = $base()->where('chapter', (int) $m[1]);
-                $chunks = $terms
-                    ? $query->selectRaw('chapter, text, MATCH(norm) AGAINST (? IN BOOLEAN MODE) score', [$match])->orderByDesc('score')->orderBy('position')->limit(3)->get()
-                    : $query->select('chapter', 'text')->orderBy('position')->limit(3)->get();
-            }
-            if ($terms) {
-                $chunks = $chunks->merge($base()->selectRaw('chapter, text, MATCH(norm) AGAINST (? IN BOOLEAN MODE) score', [$match])
-                    ->whereRaw('MATCH(norm) AGAINST (? IN BOOLEAN MODE)', [$match])
-                    ->orderByDesc('score')->limit(self::EVIDENCE_CHUNKS)->get());
-            }
-        } catch (QueryException) {
-            // الفهرس غير متاح: يكفي الجواب من الخريطة
+        $terms = self::stems(SearchText::terms($question));
+        $q = strtr($question, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
+        $chapter = preg_match('/(?:الفصل|فصل|chapter)\s*(?:رقم\s*)?(\d+)/iu', $q, $m) ? (int) $m[1] : null;
+        if (! $terms && $chapter === null) {
+            return [];
         }
 
-        return $chunks->unique('text')->take(self::EVIDENCE_CHUNKS)
+        // العربية: داخل الكلمة (سوابقها ملتصقة: "والمجتمع"). غيرها: من أول الكلمة فقط ("pin" لا تطابق "spinning")
+        $terms = array_map(fn ($t) => preg_match('/\p{Arabic}/u', $t) ? $t : ' ' . $t, $terms);
+        $rows = []; // [id, chapter, position, [عدد كل كلمة]]
+        $df = array_fill(0, count($terms), 0);
+        try {
+            DB::table('search_chunks')->where('book_id', $book->id)->where('kind', 'original')
+                ->when(! $user->canManageBooks(), fn ($query) => $query->where('hidden', false))
+                ->select('id', 'chapter', 'position', 'norm')
+                ->chunkById(300, function ($chunks) use ($terms, &$rows, &$df) {
+                    foreach ($chunks as $c) {
+                        $counts = [];
+                        foreach ($terms as $i => $t) {
+                            $counts[$i] = substr_count(' ' . $c->norm, $t);
+                            $df[$i] += $counts[$i] > 0 ? 1 : 0;
+                        }
+                        $rows[] = [$c->id, $c->chapter, $c->position, $counts];
+                    }
+                });
+        } catch (QueryException) {
+            return []; // يكفي الجواب من الخريطة
+        }
+        if (! $rows) {
+            return [];
+        }
+
+        // وزن الندرة: الكلمة الموجودة في أكثر من نصف المقاطع ("التي"، "الكتاب") لا تميّز شيئًا
+        $n = count($rows);
+        $weights = array_map(fn ($d) => $d === 0 || $d > $n / 2 ? 0.0 : log(1 + $n / $d), $df);
+        $scored = array_map(function ($r) use ($weights) {
+            $score = 0.0;
+            foreach ($r[3] as $i => $count) {
+                $score += $weights[$i] * min($count, 5);
+            }
+
+            return ['id' => $r[0], 'chapter' => $r[1], 'position' => $r[2], 'score' => $score];
+        }, $rows);
+        usort($scored, fn ($a, $b) => [$b['score'], $a['position']] <=> [$a['score'], $b['position']]);
+
+        $ids = [];
+        if ($chapter !== null) {
+            // الفصل المذكور: أقرب مقاطعه إلى السؤال، أو أوله إن لم تميّز الكلمات شيئًا
+            $inChapter = array_values(array_filter($scored, fn ($s) => (int) $s['chapter'] === $chapter));
+            $ids = array_column(array_slice($inChapter, 0, 3), 'id');
+        }
+        foreach ($scored as $s) {
+            if (count($ids) >= self::EVIDENCE_CHUNKS || $s['score'] <= 0) {
+                break;
+            }
+            if (! in_array($s['id'], $ids, true)) {
+                $ids[] = $s['id'];
+            }
+        }
+        if (! $ids) {
+            return [];
+        }
+
+        $texts = DB::table('search_chunks')->whereIn('id', $ids)->get(['id', 'chapter', 'text'])->keyBy('id');
+
+        return collect($ids)->map(fn ($id) => $texts->get($id))->filter()
             ->map(fn ($c) => ['chapter' => $c->chapter, 'text' => (string) $c->text])->values()->all();
+    }
+
+    /**
+     * كلمات السؤال للمطابقة داخل النص المطبّع: تُحذف أداة التعريف وحروف العطف والجر الملتصقة
+     * ("والمجتمع" ← "مجتمع") ليطابق الجذر صوره في النص. 12 كلمة على الأكثر.
+     *
+     * @return array<int, string>
+     */
+    public static function stems(array $terms): array
+    {
+        $stems = [];
+        foreach ($terms as $t) {
+            $s = preg_replace('/^(?:وال|فال|بال|كال|لل|ال)(?=\p{L}{3})/u', '', $t);
+            $s = preg_replace('/^[وفب](?=\p{L}{4})/u', '', $s);
+            if (mb_strlen($s) >= 3) {
+                $stems[] = $s;
+            }
+        }
+
+        return array_slice(array_values(array_unique($stems)), 0, 12);
     }
 
     private function system(Book $book, string $language, string $map): string
