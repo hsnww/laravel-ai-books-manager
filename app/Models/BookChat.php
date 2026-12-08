@@ -6,10 +6,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** محادثة مستخدم مع كتاب بلغة واحدة */
+/** محادثة مستخدم (أو زائر غير مسجل بمفتاح جلسته guest_key) مع كتاب بلغة واحدة */
 class BookChat extends Model
 {
-    protected $fillable = ['user_id', 'book_id', 'language', 'messages_count', 'cost'];
+    protected $fillable = ['user_id', 'guest_key', 'book_id', 'language', 'messages_count', 'cost'];
 
     protected $casts = ['cost' => 'float'];
 

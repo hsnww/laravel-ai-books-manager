@@ -1220,5 +1220,17 @@
     "The run is paused. Tasks already running will finish; resume it whenever you like.": "أُوقفت التشغيلة مؤقتًا. المهام الجارية الآن تكمل، واستأنفها متى شئت.",
     "Only a running run can be paused.": "لا يُوقف مؤقتًا إلا تشغيلة جارية.",
     "The run resumed.": "استُؤنفت التشغيلة.",
-    "Only a paused run can be resumed.": "لا يُستأنف إلا تشغيلة موقوفة مؤقتًا."
+    "Only a paused run can be resumed.": "لا يُستأنف إلا تشغيلة موقوفة مؤقتًا.",
+    "The chat window on book pages. Answers cost money (see Book chats for the cost of each conversation); the daily budget stops it for everyone when reached.": "نافذة المحادثة في صفحات الكتب. للأجوبة تكلفة (تجدها لكل محادثة في «المحادثات مع الكتب»)، والسقف اليومي يوقفها للجميع عند بلوغه.",
+    "Open the chat with the book": "فتح المحادثة مع الكتاب",
+    "Off: the window disappears for everyone, the super admin included.": "مغلقة: تختفي النافذة عن الجميع، ومنهم المدير العام.",
+    "Who can use it": "من يستعملها",
+    "The super admin only (trial)": "المدير العام فقط (تجربة)",
+    "Chosen roles and members": "أدوار وأعضاء مختارون",
+    "All signed-in members": "كل الأعضاء المسجلين",
+    "Everyone, including visitors who are not signed in": "الجميع، ومنهم الزوار غير المسجلين",
+    "Visitors get a smaller limit per device (3 questions a minute, 15 a day).": "للزائر حد أصغر لكل جهاز: 3 أسئلة في الدقيقة، و15 في اليوم.",
+    "Members": "الأعضاء",
+    "In addition to the chosen roles.": "إضافة إلى الأدوار المختارة.",
+    "Sign in to chat with the book.": "سجّل الدخول لتحاور الكتاب."
 }

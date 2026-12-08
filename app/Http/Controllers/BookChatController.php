@@ -3,12 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Book;
-use App\Models\BookChat;
 use App\Services\BookChatService;
 use App\Services\BookSiteService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Str;
 
 /** المحادثة مع الكتاب (صفحات الكتاب العامة): سؤال وجواب، واسترجاع محادثة سابقة */
 class BookChatController extends Controller
@@ -26,7 +26,8 @@ class BookChatController extends Controller
             'provider' => ['nullable', 'string', 'in:gemini,claude'],
         ]);
 
-        $result = $this->chat->ask($request->user(), $book, $language, $data['question'], $data['chat_id'] ?? null, $data['provider'] ?? null);
+        $result = $this->chat->ask($request->user(), $book, $language, $data['question'], $data['chat_id'] ?? null, $data['provider'] ?? null,
+            $this->guestKey($request));
 
         return response()->json(collect($result)->except('status')->all(), $result['status']);
     }
@@ -34,7 +35,8 @@ class BookChatController extends Controller
     public function show(Request $request, string $bookIdentify, string $lang, int $chat): JsonResponse
     {
         [$book, $language] = $this->resolve($request, $bookIdentify, $lang);
-        $chat = BookChat::where(['id' => $chat, 'user_id' => $request->user()->id, 'book_id' => $book->id, 'language' => $language])->firstOrFail();
+        $chat = BookChatService::ownedChat($request->user(), $this->guestKey($request))
+            ->where(['id' => $chat, 'book_id' => $book->id, 'language' => $language])->firstOrFail();
 
         return response()->json([
             'chat_id' => $chat->id,
@@ -48,6 +50,19 @@ class BookChatController extends Controller
                     'sources' => $m->sources ?? [],
                 ])->values(),
         ]);
+    }
+
+    /** مفتاح الزائر غير المسجل: عشوائي في جلسته، فلا يرى غيرُه محادثاته */
+    private function guestKey(Request $request): ?string
+    {
+        if ($request->user()) {
+            return null;
+        }
+        if (! $request->session()->has('book_chat_guest')) {
+            $request->session()->put('book_chat_guest', Str::random(40));
+        }
+
+        return $request->session()->get('book_chat_guest');
     }
 
     /** @return array{0: Book, 1: string} */

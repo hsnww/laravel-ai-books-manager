@@ -40,8 +40,9 @@ Route::prefix('books')->group(function () {
     Route::get('/{bookIdentify}/stats/{language}', [App\Http\Controllers\BookController::class, 'getProcessingStatsByLanguage'])->name('books.stats-by-language');
     Route::get('/{bookIdentify}/info/{language}', [App\Http\Controllers\BookController::class, 'getBookInfoByLanguage'])->name('books.info-by-language');
 
-    // المحادثة مع الكتاب (BookChatService::canUse يحدد من يستعملها)
-    Route::middleware('auth')->controller(App\Http\Controllers\BookChatController::class)
+    // المحادثة مع الكتاب (BookChatService::canUse يحدد من يستعملها، ومنهم الزائر غير المسجل إن فُتحت له
+    // من إعدادات الموقع). throttle حماية إضافية فوق حدود الخدمة
+    Route::middleware('throttle:30,1')->controller(App\Http\Controllers\BookChatController::class)
         ->where(['lang' => '[a-z]+', 'chat' => '[0-9]+'])->group(function () {
             Route::post('/{bookIdentify}/{lang}/chat', 'ask')->name('books.chat.ask');
             Route::get('/{bookIdentify}/{lang}/chat/{chat}', 'show')->name('books.chat.show');

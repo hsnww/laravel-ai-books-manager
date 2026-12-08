@@ -63,7 +63,7 @@ class BookChatResource extends Resource
                 Tables\Columns\TextColumn::make('book.book_identify')->label(__('Book'))
                     ->formatStateUsing(fn ($state, BookChat $chat) => $chat->book?->bookInfos->first()?->title ?: $state)
                     ->searchable()->wrap(),
-                Tables\Columns\TextColumn::make('user.name')->label(__('User'))->searchable(),
+                Tables\Columns\TextColumn::make('user.name')->label(__('User'))->searchable()->placeholder(__('Visitor')),
                 Tables\Columns\TextColumn::make('language')->label(__('Language'))->badge(),
                 Tables\Columns\TextColumn::make('messages_count')->label(__('Messages'))->numeric()->sortable(),
                 Tables\Columns\TextColumn::make('flagged_count')->label(__('Flagged'))->badge()
@@ -105,7 +105,7 @@ class BookChatResource extends Resource
         return $infolist->schema([
             Infolists\Components\Section::make()->columns(4)->schema([
                 Infolists\Components\TextEntry::make('book.book_identify')->label(__('Book')),
-                Infolists\Components\TextEntry::make('user.name')->label(__('User')),
+                Infolists\Components\TextEntry::make('user.name')->label(__('User'))->placeholder(__('Visitor')),
                 Infolists\Components\TextEntry::make('language')->label(__('Language')),
                 Infolists\Components\TextEntry::make('cost')->label(__('Cost'))->money('USD', 4),
             ]),

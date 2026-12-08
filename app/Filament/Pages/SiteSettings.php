@@ -51,8 +51,11 @@ class SiteSettings extends Page implements HasForms
 
     public function mount(): void
     {
+        $chat = \App\Services\BookChatService::access();
         $this->form->fill(collect(self::keys())->mapWithKeys(fn ($k) => [$k => SiteSetting::value($k)])->all()
-            + ['comments_require_approval' => \App\Models\Comment::requiresApproval()]);
+            + ['comments_require_approval' => \App\Models\Comment::requiresApproval()]
+            + ['book_chat_enabled' => $chat['enabled'], 'book_chat_audience' => $chat['audience'],
+                'book_chat_roles' => $chat['roles'], 'book_chat_users' => $chat['users']]);
     }
 
     /** name_ar, name_en, tagline_ar, ... ثم الإعدادات العامة (غير المرتبطة بلغة) */
@@ -121,6 +124,42 @@ class SiteSettings extends Page implements HasForms
                             ->label(__('Review comments before publishing'))
                             ->helperText(__('On: new comments wait in Dashboard → Comments until you approve them. Off: they appear immediately, and you can still hide or delete them.')),
                     ]),
+                Forms\Components\Section::make(__('Ask the book'))
+                    ->description(__('The chat window on book pages. Answers cost money (see Book chats for the cost of each conversation); the daily budget stops it for everyone when reached.'))
+                    ->schema([
+                        Forms\Components\Toggle::make('book_chat_enabled')
+                            ->label(__('Open the chat with the book'))
+                            ->live()
+                            ->helperText(__('Off: the window disappears for everyone, the super admin included.')),
+                        Forms\Components\Radio::make('book_chat_audience')
+                            ->label(__('Who can use it'))
+                            ->options([
+                                'super_admin' => __('The super admin only (trial)'),
+                                'selected' => __('Chosen roles and members'),
+                                'users' => __('All signed-in members'),
+                                'everyone' => __('Everyone, including visitors who are not signed in'),
+                            ])
+                            ->descriptions([
+                                'everyone' => __('Visitors get a smaller limit per device (3 questions a minute, 15 a day).'),
+                            ])
+                            ->default('super_admin')
+                            ->live()
+                            ->visible(fn (Forms\Get $get) => (bool) $get('book_chat_enabled')),
+                        Forms\Components\Select::make('book_chat_roles')
+                            ->label(__('Roles'))
+                            ->multiple()
+                            ->options(fn () => \Spatie\Permission\Models\Role::orderBy('name')->pluck('name', 'name')->all())
+                            ->visible(fn (Forms\Get $get) => $get('book_chat_enabled') && $get('book_chat_audience') === 'selected'),
+                        Forms\Components\Select::make('book_chat_users')
+                            ->label(__('Members'))
+                            ->multiple()
+                            ->searchable()
+                            ->getSearchResultsUsing(fn (string $search) => \App\Models\User::where('name', 'like', "%{$search}%")
+                                ->orWhere('email', 'like', "%{$search}%")->limit(20)->pluck('name', 'id')->all())
+                            ->getOptionLabelsUsing(fn (array $values) => \App\Models\User::whereIn('id', $values)->pluck('name', 'id')->all())
+                            ->helperText(__('In addition to the chosen roles.'))
+                            ->visible(fn (Forms\Get $get) => $get('book_chat_enabled') && $get('book_chat_audience') === 'selected'),
+                    ]),
                 Forms\Components\Section::make(__('Statistics'))
                     ->schema([
                         Forms\Components\TextInput::make('ga_measurement_id')
@@ -147,7 +186,14 @@ class SiteSettings extends Page implements HasForms
     {
         $data = $this->form->getState();
         SiteSetting::saveMany(collect(self::keys())->mapWithKeys(fn ($k) => [$k => $data[$k] ?? null])->all()
-            + ['comments_require_approval' => ! empty($data['comments_require_approval']) ? '1' : '0']);
+            + ['comments_require_approval' => ! empty($data['comments_require_approval']) ? '1' : '0']
+            + [
+                'book_chat_enabled' => ! empty($data['book_chat_enabled']) ? '1' : '0',
+                // الحقول المخفية (المحادثة مغلقة) تحفظ قيمها السابقة
+                'book_chat_audience' => $data['book_chat_audience'] ?? \App\Services\BookChatService::access()['audience'],
+                'book_chat_roles' => implode(',', (array) ($data['book_chat_roles'] ?? \App\Services\BookChatService::access()['roles'])),
+                'book_chat_users' => implode(',', array_map('intval', (array) ($data['book_chat_users'] ?? \App\Services\BookChatService::access()['users']))),
+            ]);
 
         Notification::make()->title(__('Site settings saved.'))->success()->send();
     }

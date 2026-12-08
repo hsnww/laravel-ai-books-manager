@@ -48,43 +48,79 @@ class BookChatService
     public const LIMITS = [
         'super' => [['minute', 20, 60], ['day', 300, 86400]],
         'user' => [['minute', 4, 60], ['day', 30, 86400]],
+        'guest' => [['minute', 3, 60], ['day', 15, 86400]],
     ];
 
     public function __construct(private BookSiteService $site, private AiProcessorService $ai)
     {
     }
 
+    /** من يرى المحادثة: المدير العام وحده، أو أدوار وأعضاء مختارون، أو كل الأعضاء، أو الجميع ومعهم الزوار */
+    public const AUDIENCES = ['super_admin', 'selected', 'users', 'everyone'];
+
+    /**
+     * إعدادات الوصول من لوحة التحكم (إعدادات الموقع)، وإلا من .env (BOOK_CHAT_ENABLED_FOR) كما كانت.
+     *
+     * @return array{enabled: bool, audience: string, roles: array<int, string>, users: array<int, int>}
+     */
+    public static function access(): array
+    {
+        $env = (string) config('services.book_chat.enabled_for');
+        $enabled = \App\Models\SiteSetting::value('book_chat_enabled');
+        $audience = \App\Models\SiteSetting::value('book_chat_audience') ?? ($env === 'users' ? 'users' : 'super_admin');
+        $list = fn (string $key) => array_values(array_filter(array_map('trim', explode(',', (string) \App\Models\SiteSetting::value($key)))));
+
+        return [
+            'enabled' => $enabled === null ? $env !== 'off' : $enabled === '1',
+            'audience' => in_array($audience, self::AUDIENCES, true) ? $audience : 'super_admin',
+            'roles' => $list('book_chat_roles'),
+            'users' => array_map('intval', $list('book_chat_users')),
+        ];
+    }
+
     public static function canUse(?User $user): bool
     {
-        if (! $user) {
+        $access = self::access();
+        if (! $access['enabled']) {
             return false;
         }
+        // المدير العام يرى المحادثة ما دامت مفعّلة (للتجربة والمراجعة)
+        if ($user?->hasRole('super_admin')) {
+            return true;
+        }
 
-        return match (config('services.book_chat.enabled_for')) {
-            'users' => true,
-            'super_admin' => $user->hasRole('super_admin'),
+        return match ($access['audience']) {
+            'everyone' => true,
+            'users' => $user !== null,
+            'selected' => $user !== null && (($access['roles'] && $user->hasAnyRole($access['roles'])) || in_array($user->id, $access['users'], true)),
             default => false,
         };
     }
 
     /** المزوّدات التي يختار منها المدير العام (للمقارنة)، والافتراضي أولًا */
-    public function providers(User $user): array
+    public function providers(?User $user): array
     {
         $default = config('services.book_chat.provider');
         $available = collect($this->ai->providers(interactive: true))
             ->only(['gemini', 'claude'])->filter(fn ($p) => $p['available'])->keys();
         $available = $available->sortBy(fn ($p) => $p === $default ? 0 : 1)->values();
 
-        return $user->hasRole('super_admin') ? $available->all() : $available->take(1)->all();
+        return $user?->hasRole('super_admin') ? $available->all() : $available->take(1)->all();
     }
 
     /**
      * @return array{status: int, chat_id?: int, answer?: string, html?: string, sources?: array, flag?: ?string, truncated?: bool, error?: string}
      */
-    public function ask(User $user, Book $book, string $language, string $question, ?int $chatId = null, ?string $provider = null): array
+    /**
+     * @param  ?string  $guestKey  مفتاح جلسة الزائر غير المسجل (حين لا مستخدم)
+     */
+    public function ask(?User $user, Book $book, string $language, string $question, ?int $chatId = null, ?string $provider = null, ?string $guestKey = null): array
     {
         $question = trim(preg_replace('/\s+/u', ' ', $question));
         $ar = $language === 'Arabic';
+        if (! $user && ! $guestKey) {
+            return ['status' => 403, 'error' => __('Sign in to chat with the book.')];
+        }
 
         if ($limited = $this->throttle($user)) {
             return ['status' => 429, 'error' => $limited];
@@ -99,7 +135,7 @@ class BookChatService
             return ['status' => 503, 'error' => __('No AI provider is available for the chat.')];
         }
 
-        $chat = $this->chatFor($user, $book, $language, $chatId);
+        $chat = $this->chatFor($user, $guestKey, $book, $language, $chatId);
         $history = $this->history($chat);
         $this->store($chat, ['role' => 'user', 'content' => $question]);
 
@@ -216,18 +252,23 @@ class BookChatService
 
     // -----------------------------------------------------------------
 
-    private function throttle(User $user): ?string
+    /** الحدود لكل مستخدم، وللزائر غير المسجل لكل عنوان IP (أضيق: لا حساب يُحاسب عليه) */
+    private function throttle(?User $user): ?string
     {
-        $limits = self::LIMITS[$user->hasRole('super_admin') ? 'super' : 'user'];
+        [$limits, $who] = match (true) {
+            $user === null => [self::LIMITS['guest'], 'ip:' . hash_hmac('sha256', (string) request()->ip(), (string) config('app.key'))],
+            $user->hasRole('super_admin') => [self::LIMITS['super'], (string) $user->id],
+            default => [self::LIMITS['user'], (string) $user->id],
+        };
         foreach ($limits as [$period, $max]) {
-            if (RateLimiter::tooManyAttempts("book-chat:{$period}:{$user->id}", $max)) {
+            if (RateLimiter::tooManyAttempts("book-chat:{$period}:{$who}", $max)) {
                 return $period === 'day'
                     ? __('You reached today\'s question limit for the book chat.')
                     : __('Too many questions. Please wait a minute.');
             }
         }
         foreach ($limits as [$period, , $seconds]) {
-            RateLimiter::hit("book-chat:{$period}:{$user->id}", $seconds);
+            RateLimiter::hit("book-chat:{$period}:{$who}", $seconds);
         }
 
         return null;
@@ -238,10 +279,18 @@ class BookChatService
         return (float) BookChatMessage::where('created_at', '>=', now()->startOfDay())->sum('cost');
     }
 
-    private function chatFor(User $user, Book $book, string $language, ?int $chatId): BookChat
+    private function chatFor(?User $user, ?string $guestKey, Book $book, string $language, ?int $chatId): BookChat
     {
-        return ($chatId ? BookChat::where(['id' => $chatId, 'user_id' => $user->id, 'book_id' => $book->id, 'language' => $language])->first() : null)
-            ?? BookChat::create(['user_id' => $user->id, 'book_id' => $book->id, 'language' => $language]);
+        return ($chatId ? self::ownedChat($user, $guestKey)->where(['id' => $chatId, 'book_id' => $book->id, 'language' => $language])->first() : null)
+            ?? BookChat::create(['user_id' => $user?->id, 'guest_key' => $user ? null : $guestKey, 'book_id' => $book->id, 'language' => $language]);
+    }
+
+    /** محادثات صاحبها: المستخدم، أو الزائر بمفتاح جلسته (ولا يرى أحدهما محادثات الآخر) */
+    public static function ownedChat(?User $user, ?string $guestKey): \Illuminate\Database\Eloquent\Builder
+    {
+        return $user
+            ? BookChat::where('user_id', $user->id)
+            : BookChat::whereNull('user_id')->where('guest_key', (string) $guestKey)->whereNotNull('guest_key');
     }
 
     /** آخر الأزواج المجابة (لا الردود الجاهزة ولا المحجوبة) */
@@ -321,7 +370,7 @@ class BookChatService
      * وقد أنهكت خادم الإنتاج (نواة واحدة وذاكرة 2 غ.ب) حتى توقف. هنا تُقرأ مقاطع هذا الكتاب وحده
      * (فهرس book_id, kind) دفعة بعد دفعة، وتُرتّب في PHP بوزن ندرة الكلمة في الكتاب، ثم تُجلب نصوص الفائزة فقط.
      */
-    private function evidence(Book $book, string $question, array $terms, User $user): array
+    private function evidence(Book $book, string $question, array $terms, ?User $user): array
     {
         $q = strtr($question, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
         $chapter = preg_match('/(?:الفصل|فصل|chapter)\s*(?:رقم\s*)?(\d+)/iu', $q, $m) ? (int) $m[1] : null;
@@ -335,7 +384,7 @@ class BookChatService
         $df = array_fill(0, count($terms), 0);
         try {
             DB::table('search_chunks')->where('book_id', $book->id)->where('kind', 'original')
-                ->when(! $user->canManageBooks(), fn ($query) => $query->where('hidden', false))
+                ->when(! $user?->canManageBooks(), fn ($query) => $query->where('hidden', false))
                 ->select('id', 'chapter', 'position', 'norm')
                 ->chunkById(300, function ($chunks) use ($terms, &$rows, &$df) {
                     foreach ($chunks as $c) {

@@ -78,13 +78,74 @@ class BookChatTest extends TestCase
 
     public function test_only_the_super_admin_can_chat_during_the_trial(): void
     {
-        $this->postJson(route('books.chat.ask', ['chatbook', 'arabic']), ['question' => 'ما الصبر؟'])->assertStatus(401);
+        $this->postJson(route('books.chat.ask', ['chatbook', 'arabic']), ['question' => 'ما الصبر؟'])->assertForbidden();
         $this->ask('ما الصبر؟', User::factory()->create())->assertForbidden();
 
         $this->actingAs(User::factory()->create())->get(route('books.site.home', ['chatbook', 'arabic']))
             ->assertOk()->assertDontSee(__('Ask the book'));
         $this->actingAs($this->admin)->get(route('books.site.home', ['chatbook', 'arabic']))
             ->assertOk()->assertSee(__('Ask the book'));
+    }
+
+    public function test_the_dashboard_switch_closes_the_chat_for_everyone(): void
+    {
+        \App\Models\SiteSetting::saveMany(['book_chat_enabled' => '0', 'book_chat_audience' => 'everyone']);
+
+        $this->assertFalse(BookChatService::canUse($this->admin));
+        $this->assertFalse(BookChatService::canUse(null));
+        $this->ask('ما الصبر؟')->assertForbidden();
+        $this->actingAs($this->admin)->get(route('books.site.home', ['chatbook', 'arabic']))
+            ->assertOk()->assertDontSee(__('Ask the book'));
+    }
+
+    public function test_chosen_roles_and_members_can_chat(): void
+    {
+        Role::findOrCreate('trusted', 'web');
+        $trusted = User::factory()->create();
+        $trusted->assignRole('trusted');
+        $chosen = User::factory()->create();
+        $other = User::factory()->create();
+        \App\Models\SiteSetting::saveMany(['book_chat_enabled' => '1', 'book_chat_audience' => 'selected',
+            'book_chat_roles' => 'trusted', 'book_chat_users' => (string) $chosen->id]);
+
+        $this->assertTrue(BookChatService::canUse($trusted));
+        $this->assertTrue(BookChatService::canUse($chosen));
+        $this->assertTrue(BookChatService::canUse($this->admin));
+        $this->assertFalse(BookChatService::canUse($other));
+        $this->assertFalse(BookChatService::canUse(null));
+
+        $this->gemini('الصبر مفتاح الفرج [الفصل 1].');
+        $this->ask('ما الصبر؟', $trusted)->assertOk();
+        $this->ask('ما الصبر؟', $other)->assertForbidden();
+    }
+
+    public function test_all_members_but_not_visitors(): void
+    {
+        \App\Models\SiteSetting::saveMany(['book_chat_enabled' => '1', 'book_chat_audience' => 'users']);
+
+        $this->assertTrue(BookChatService::canUse(User::factory()->create()));
+        $this->assertFalse(BookChatService::canUse(null));
+        $this->postJson(route('books.chat.ask', ['chatbook', 'arabic']), ['question' => 'ما الصبر؟'])->assertForbidden();
+    }
+
+    public function test_visitors_can_chat_and_only_see_their_own_chats(): void
+    {
+        \App\Models\SiteSetting::saveMany(['book_chat_enabled' => '1', 'book_chat_audience' => 'everyone']);
+        $this->gemini('الصبر مفتاح الفرج [الفصل 1].');
+
+        $this->get(route('books.site.home', ['chatbook', 'arabic']))->assertOk()->assertSee(__('Ask the book'));
+        $id = $this->postJson(route('books.chat.ask', ['chatbook', 'arabic']), ['question' => 'ما الصبر؟'])
+            ->assertOk()->json('chat_id');
+
+        $chat = \App\Models\BookChat::findOrFail($id);
+        $this->assertNull($chat->user_id);
+        $this->assertNotEmpty($chat->guest_key);
+        $this->getJson(route('books.chat.show', ['chatbook', 'arabic', $id]))->assertOk()->assertJsonCount(2, 'messages');
+
+        // جلسة زائر آخر لا ترى المحادثة، ولا عضو مسجل
+        $this->flushSession();
+        $this->getJson(route('books.chat.show', ['chatbook', 'arabic', $id]))->assertNotFound();
+        $this->actingAs(User::factory()->create())->getJson(route('books.chat.show', ['chatbook', 'arabic', $id]))->assertNotFound();
     }
 
     public function test_answer_uses_summaries_and_original_excerpts_and_is_saved_with_its_cost(): void
@@ -241,5 +302,21 @@ class BookChatTest extends TestCase
         $source = 'الصبر مفتاح الفرج كما قال الحكماء في كل زمان ومكان وهو خلق عظيم';
         $this->assertSame(0, BookChatService::longestCopiedRun('كلام مختلف تمامًا عن الموضوع', [$source]));
         $this->assertSame(13, BookChatService::longestCopiedRun('قال: ' . $source, [$source]));
+    }
+    public function test_the_settings_page_saves_who_can_chat(): void
+    {
+        Role::findOrCreate('trusted', 'web');
+        $member = User::factory()->create();
+        \Livewire\Livewire::actingAs($this->admin)->test(\App\Filament\Pages\SiteSettings::class)
+            ->fillForm(['book_chat_enabled' => true, 'book_chat_audience' => 'selected',
+                'book_chat_roles' => ['trusted'], 'book_chat_users' => [$member->id]])
+            ->call('save')->assertHasNoErrors();
+
+        $access = BookChatService::access();
+        $this->assertTrue($access['enabled']);
+        $this->assertSame('selected', $access['audience']);
+        $this->assertSame(['trusted'], $access['roles']);
+        $this->assertSame([$member->id], $access['users']);
+        $this->assertTrue(BookChatService::canUse($member));
     }
 }
