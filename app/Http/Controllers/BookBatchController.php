@@ -156,6 +156,26 @@ class BookBatchController extends Controller
         return response()->json(['message' => __(':count tasks queued again.', ['count' => $count])]);
     }
 
+    public function pause(string $bookIdentify, int $run): JsonResponse
+    {
+        $book = $this->book($bookIdentify);
+        $run = ProcessingRun::where('book_id', $book->id)->findOrFail($run);
+
+        return $this->runner->pause($run)
+            ? response()->json(['message' => __('The run is paused. Tasks already running will finish; resume it whenever you like.')])
+            : response()->json(['message' => __('Only a running run can be paused.')], 422);
+    }
+
+    public function resume(string $bookIdentify, int $run): JsonResponse
+    {
+        $book = $this->book($bookIdentify);
+        $run = ProcessingRun::where('book_id', $book->id)->findOrFail($run);
+
+        return $this->runner->resume($run)
+            ? response()->json(['message' => __('The run resumed.')])
+            : response()->json(['message' => __('Only a paused run can be resumed.')], 422);
+    }
+
     public function cancel(string $bookIdentify, int $run): JsonResponse
     {
         $book = $this->book($bookIdentify);

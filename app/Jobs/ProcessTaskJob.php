@@ -48,6 +48,13 @@ class ProcessTaskJob implements ShouldQueue
 
             return;
         }
+        // التشغيلة موقوفة مؤقتًا: تعود المهمة إلى الانتظار، ويرسلها الاستئناف من جديد
+        if ($task->run->status === 'paused') {
+            // (processing هنا: رسالة أعيد تسليمها بعد انقطاع العامل، لا مهمة يعالجها عامل آخر)
+            ProcessingTask::whereKey($task->id)->whereIn('status', ['queued', 'processing'])->update(['status' => 'pending']);
+
+            return;
+        }
 
         // جهاز المعالجة مطفأ (عبر المرحّل): تنتظر المهمة دون أن تُحتسب محاولة، فتكمل حين يعود
         if ($task->run->provider === 'local' && LocalAiRelay::mode() === 'relay' && ! app(LocalAiRelay::class)->isOnline()) {

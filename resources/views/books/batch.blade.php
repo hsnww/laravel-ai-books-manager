@@ -43,6 +43,7 @@
                     <li>
                         <a href="{{ route('book-batch.run', [$book->book_identify, $r->id]) }}" class="underline hover:no-underline">
                             {{ __('Run') }} #{{ $r->id }} · {{ $providers[$r->provider]['label'] ?? $r->provider }} · {{ $r->created_at->format('m-d H:i') }}
+                            @if ($r->isPaused()) <span class="ms-1 px-1.5 rounded bg-amber-100 text-amber-800 text-xs"><i class="fas fa-pause me-0.5"></i>{{ __('Paused') }}</span> @endif
                         </a>
                         <span class="tabular-nums text-blue-800/80">— {{ __('Done') }} {{ $r->tasks_done }}/{{ $r->tasks_total - $r->tasks_skipped }}</span>
                     </li>

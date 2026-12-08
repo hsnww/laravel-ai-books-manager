@@ -92,6 +92,8 @@ Route::prefix('book-batch')->middleware(['auth', 'can:manage-books'])->controlle
     Route::get('/{bookIdentify}/runs/{run}', 'run')->whereNumber('run')->name('book-batch.run');
     Route::get('/{bookIdentify}/runs/{run}/status', 'status')->whereNumber('run')->name('book-batch.status');
     Route::post('/{bookIdentify}/runs/{run}/retry', 'retry')->whereNumber('run')->name('book-batch.retry');
+    Route::post('/{bookIdentify}/runs/{run}/pause', 'pause')->whereNumber('run')->name('book-batch.pause');
+    Route::post('/{bookIdentify}/runs/{run}/resume', 'resume')->whereNumber('run')->name('book-batch.resume');
     Route::post('/{bookIdentify}/runs/{run}/cancel', 'cancel')->whereNumber('run')->name('book-batch.cancel');
 });
 

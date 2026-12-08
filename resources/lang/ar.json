@@ -1212,5 +1212,13 @@
     "One post per chapter": "تغريدة لكل فصل",
     "Per page": "في الصفحة",
     "No books match \":q\".": "لا كتب تطابق «:q».",
-    "From the chapter summaries (missing ones are added). Only the first post carries the book link.": "من ملخصات الفصول (تُضاف الناقصة). رابط الكتاب في التغريدة الأولى فقط."
+    "From the chapter summaries (missing ones are added). Only the first post carries the book link.": "من ملخصات الفصول (تُضاف الناقصة). رابط الكتاب في التغريدة الأولى فقط.",
+    "Pause": "إيقاف مؤقت",
+    "Resume": "استئناف",
+    "Paused": "موقوفة مؤقتًا",
+    "Tasks already running will finish, then it waits.": "المهام الجارية الآن تكمل، ثم تنتظر التشغيلة.",
+    "The run is paused. Tasks already running will finish; resume it whenever you like.": "أُوقفت التشغيلة مؤقتًا. المهام الجارية الآن تكمل، واستأنفها متى شئت.",
+    "Only a running run can be paused.": "لا يُوقف مؤقتًا إلا تشغيلة جارية.",
+    "The run resumed.": "استُؤنفت التشغيلة.",
+    "Only a paused run can be resumed.": "لا يُستأنف إلا تشغيلة موقوفة مؤقتًا."
 }

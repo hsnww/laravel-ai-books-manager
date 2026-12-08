@@ -39,6 +39,12 @@ class BatchRunner
 
                 return [];
             }
+            // موقوفة مؤقتًا: لا يُرسل شيء، وما يُعالج الآن يكمل
+            if ($run->status === 'paused') {
+                $this->refreshCounters($run);
+
+                return [];
+            }
 
             $summariesPending = $tasks->contains(fn ($t) => $t->type === 'summarize' && $t->language === $run->primary_language
                 && ! $t->isFinished());
@@ -144,11 +150,32 @@ class BatchRunner
             // إعادة يدوية: محاولات جديدة كاملة (الحد يُحسب من محاولات المهمة)
             ->update(['status' => 'pending', 'error' => null, 'finished_at' => null, 'attempts' => 0]);
         if ($count) {
-            $run->update(['status' => 'running', 'finished_at' => null]);
+            // الموقوفة تبقى موقوفة: تُرسل المهام المعادة عند الاستئناف
+            $run->update(['status' => $run->status === 'paused' ? 'paused' : 'running', 'finished_at' => null]);
             $this->advance($run);
         }
 
         return $count;
+    }
+
+    /**
+     * إيقاف مؤقت: لا تُرسل مهام جديدة، والمرسلة إلى الطابور تعود إلى الانتظار حين يصلها العامل
+     * (ProcessTaskJob)، وما يُعالج الآن يكمل. لا شيء يُحذف.
+     */
+    public function pause(ProcessingRun $run): bool
+    {
+        return (bool) ProcessingRun::whereKey($run->id)->whereIn('status', ['queued', 'running'])->update(['status' => 'paused']);
+    }
+
+    /** استئناف الموقوفة: ترسل ما ينتظر من حيث توقفت */
+    public function resume(ProcessingRun $run): bool
+    {
+        if (! ProcessingRun::whereKey($run->id)->where('status', 'paused')->update(['status' => 'running', 'finished_at' => null])) {
+            return false;
+        }
+        $this->advance($run->fresh());
+
+        return true;
     }
 
     public function cancel(ProcessingRun $run): void

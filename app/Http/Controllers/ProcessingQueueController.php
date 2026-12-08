@@ -37,8 +37,9 @@ class ProcessingQueueController extends Controller
 
     private function data(AiProcessorService $ai, BookSiteService $site): array
     {
-        $active = ProcessingRun::with('book.bookInfos')->whereIn('status', ['queued', 'running'])->orderBy('id')->get();
-        $recent = ProcessingRun::with('book.bookInfos')->whereNotIn('status', ['queued', 'running'])
+        // الموقوفة مؤقتًا تُعرض مع الجارية (تُستأنف من صفحتها)، ولا تدخل في تقدير زمن الطابور
+        $active = ProcessingRun::with('book.bookInfos')->whereIn('status', ['queued', 'running', 'paused'])->orderBy('id')->get();
+        $recent = ProcessingRun::with('book.bookInfos')->whereNotIn('status', ['queued', 'running', 'paused'])
             ->where('updated_at', '>', now()->subDay())->latest('updated_at')->take(8)->get();
 
         $counts = ProcessingTask::whereIn('run_id', $active->pluck('id'))
@@ -115,7 +116,7 @@ class ProcessingQueueController extends Controller
     private function queues(Collection $runs, array $providers): array
     {
         $queues = [];
-        foreach ($runs->groupBy('queue') as $queue => $group) {
+        foreach ($runs->reject(fn ($r) => $r->run->isPaused())->groupBy('queue') as $queue => $group) {
             $remaining = $group->sum(fn ($r) => $r->waiting + $r->blocked + $r->processing);
             $providerKeys = $group->pluck('run.provider')->unique();
 

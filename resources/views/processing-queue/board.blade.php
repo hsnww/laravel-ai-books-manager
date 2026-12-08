@@ -52,6 +52,9 @@
             <div class="flex-1 min-w-0">
                 <h2 class="text-lg font-bold text-stone-900 truncate" dir="auto">
                     <a href="{{ route('book-batch.run', [$r->run->book?->book_identify, $r->run->id]) }}" class="hover:text-blue-700">{{ $r->title }}</a>
+                    @if ($r->run->isPaused())
+                        <span class="ms-1 align-middle px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-medium"><i class="fas fa-pause me-1"></i>{{ __('Paused') }}</span>
+                    @endif
                 </h2>
                 <p class="text-xs text-stone-500 mt-0.5">
                     {{ __('Run') }} #{{ $r->run->id }} · {{ $r->provider }} · {{ __('started :time', ['time' => $r->run->created_at->diffForHumans()]) }}

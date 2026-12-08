@@ -42,8 +42,14 @@ class ProcessingRun extends Model
         return array_values(array_unique(array_merge([$this->primary_language], (array) $this->languages)));
     }
 
+    /** لم تنته بعد (الموقوفة مؤقتًا منها: تُستأنف) */
     public function isActive(): bool
     {
-        return in_array($this->status, ['queued', 'running'], true);
+        return in_array($this->status, ['queued', 'running', 'paused'], true);
+    }
+
+    public function isPaused(): bool
+    {
+        return $this->status === 'paused';
     }
 }

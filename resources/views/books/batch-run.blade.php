@@ -16,6 +16,8 @@
           'statusUrl' => route('book-batch.status', [$book->book_identify, $run->id]),
           'retryUrl' => route('book-batch.retry', [$book->book_identify, $run->id]),
           'cancelUrl' => route('book-batch.cancel', [$book->book_identify, $run->id]),
+          'pauseUrl' => route('book-batch.pause', [$book->book_identify, $run->id]),
+          'resumeUrl' => route('book-batch.resume', [$book->book_identify, $run->id]),
           'labels' => $labels,
           'languages' => $languages,
           'order' => $run->allLanguages(),
@@ -36,7 +38,15 @@
             <button type="button" x-show="s.failed > 0" @click="retry()" class="px-3 py-2 rounded-lg bg-amber-500 text-white text-sm hover:bg-amber-600">
                 <i class="fas fa-redo me-1"></i>{{ __('Retry failed') }}
             </button>
-            <button type="button" x-show="s.status === 'running' || s.status === 'queued'" @click="cancel()" class="px-3 py-2 rounded-lg bg-white ring-1 ring-red-300 text-red-700 text-sm hover:bg-red-50">
+            <button type="button" x-show="s.status === 'running' || s.status === 'queued'" @click="pause()" :disabled="busy"
+                    class="px-3 py-2 rounded-lg bg-white ring-1 ring-amber-300 text-amber-800 text-sm hover:bg-amber-50 disabled:opacity-50">
+                <i class="fas fa-pause me-1"></i>{{ __('Pause') }}
+            </button>
+            <button type="button" x-show="s.status === 'paused'" x-cloak @click="resume()" :disabled="busy"
+                    class="px-3 py-2 rounded-lg bg-blue-600 text-white text-sm hover:bg-blue-700 disabled:opacity-50">
+                <i class="fas fa-play me-1"></i>{{ __('Resume') }}
+            </button>
+            <button type="button" x-show="s.status === 'running' || s.status === 'queued' || s.status === 'paused'" @click="cancel()" class="px-3 py-2 rounded-lg bg-white ring-1 ring-red-300 text-red-700 text-sm hover:bg-red-50">
                 <i class="fas fa-stop me-1"></i>{{ __('Cancel') }}
             </button>
             <a href="{{ route('book-outputs.show', $book->book_identify) }}" class="px-3 py-2 rounded-lg bg-white ring-1 ring-gray-200 text-sm hover:bg-gray-50">
@@ -49,10 +59,11 @@
     <section class="bg-white rounded-xl ring-1 ring-gray-200 p-5 mb-4">
         <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
             <span class="px-2.5 py-1 rounded-full font-medium"
-                  :class="{ 'bg-blue-50 text-blue-700': s.status === 'running' || s.status === 'queued', 'bg-green-50 text-green-700': s.status === 'done', 'bg-gray-100 text-gray-700': s.status === 'cancelled' }">
-                <i class="fas" :class="s.status === 'done' ? 'fa-check-circle' : (s.status === 'cancelled' ? 'fa-stop-circle' : 'fa-spinner fa-spin')"></i>
+                  :class="{ 'bg-blue-50 text-blue-700': s.status === 'running' || s.status === 'queued', 'bg-green-50 text-green-700': s.status === 'done', 'bg-gray-100 text-gray-700': s.status === 'cancelled', 'bg-amber-50 text-amber-800': s.status === 'paused' }">
+                <i class="fas" :class="s.status === 'done' ? 'fa-check-circle' : (s.status === 'cancelled' ? 'fa-stop-circle' : (s.status === 'paused' ? 'fa-pause-circle' : 'fa-spinner fa-spin'))"></i>
                 <span x-text="statusLabel()"></span>
             </span>
+            <span x-show="s.status === 'paused' && s.processing" x-cloak class="text-xs text-amber-800">{{ __('Tasks already running will finish, then it waits.') }}</span>
             <span><span class="text-gray-500">{{ __('Done') }}:</span> <strong class="tabular-nums" x-text="s.done + ' / ' + (s.total - s.skipped)"></strong></span>
             <span x-show="s.processing"><span class="text-gray-500">{{ __('Processing now') }}:</span> <strong class="tabular-nums" x-text="s.processing"></strong></span>
             <span x-show="s.failed" class="text-red-700"><span>{{ __('Failed') }}:</span> <strong class="tabular-nums" x-text="s.failed"></strong></span>
@@ -135,7 +146,7 @@
             langs() { return cfg.order; },
             progress() { const t = this.s.total - this.s.skipped; return t ? Math.round((this.s.done + this.s.failed) / t * 100) : 100; },
             statusLabel() {
-                return ({ queued: @js(__('Queued')), running: @js(__('Running')), done: @js(__('Finished')), cancelled: @js(__('Cancelled')) })[this.s.status] ?? this.s.status;
+                return ({ queued: @js(__('Queued')), running: @js(__('Running')), paused: @js(__('Paused')), done: @js(__('Finished')), cancelled: @js(__('Cancelled')) })[this.s.status] ?? this.s.status;
             },
             cellClass(c) {
                 if (c.failed) return 'bg-red-50 text-red-700';
@@ -152,6 +163,17 @@
                 return res.json().catch(() => ({}));
             },
             async retry(task = null) { await this.send(cfg.retryUrl, task ? { task } : {}); this.s.status = 'running'; this.poll(); },
+            busy: false,
+            async pause() {
+                this.busy = true;
+                try { await this.send(cfg.pauseUrl); } finally { this.busy = false; }
+                this.poll();
+            },
+            async resume() {
+                this.busy = true;
+                try { await this.send(cfg.resumeUrl); } finally { this.busy = false; }
+                this.s.status = 'running'; this.poll();
+            },
             async cancel() {
                 if (!confirm(@js(__('Cancel the run? Tasks already running will finish.')))) return;
                 await this.send(cfg.cancelUrl); this.poll();
