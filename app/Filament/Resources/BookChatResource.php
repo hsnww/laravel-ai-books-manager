@@ -69,6 +69,9 @@ class BookChatResource extends Resource
                 Tables\Columns\TextColumn::make('flagged_count')->label(__('Flagged'))->badge()
                     ->counts(['messages as flagged_count' => fn ($m) => $m->whereNotNull('flag')])
                     ->color(fn ($state) => $state ? 'danger' : 'gray'),
+                Tables\Columns\TextColumn::make('general_count')->label(__('General context'))->badge()
+                    ->counts(['messages as general_count' => fn ($m) => $m->whereNotNull('general')])
+                    ->color(fn ($state) => $state ? 'info' : 'gray'),
                 Tables\Columns\TextColumn::make('messages_sum_input_tokens')->label(__('Input tokens'))->sum('messages', 'input_tokens')
                     ->numeric()->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('messages_sum_output_tokens')->label(__('Output tokens'))->sum('messages', 'output_tokens')
@@ -82,6 +85,8 @@ class BookChatResource extends Resource
                 Tables\Filters\SelectFilter::make('user_id')->label(__('User'))->relationship('user', 'name')->searchable(),
                 Tables\Filters\Filter::make('flagged')->label(__('Flagged'))
                     ->query(fn (Builder $query) => $query->whereHas('messages', fn ($m) => $m->whereNotNull('flag'))),
+                Tables\Filters\Filter::make('general')->label(__('General context'))
+                    ->query(fn (Builder $query) => $query->whereHas('messages', fn ($m) => $m->whereNotNull('general'))),
                 Tables\Filters\Filter::make('date')
                     ->form([
                         \Filament\Forms\Components\DatePicker::make('from')->label(__('From')),
@@ -109,6 +114,8 @@ class BookChatResource extends Resource
                     ->color(fn ($state) => $state === 'user' ? 'info' : 'success'),
                 Infolists\Components\TextEntry::make('flag')->label('')->badge()->color('danger')->placeholder(''),
                 Infolists\Components\TextEntry::make('content')->label('')->markdown()->columnSpanFull(),
+                Infolists\Components\TextEntry::make('general')->label(__('General context, from outside the book'))
+                    ->markdown()->columnSpanFull()->color('gray')->visible(fn ($record) => (bool) $record?->general),
                 Infolists\Components\TextEntry::make('sources')->label(__('Sources'))
                     ->formatStateUsing(fn ($state) => is_array($state) ? ($state['number'] ?? '') . ' · ' . ($state['title'] ?? '') : (string) $state)
                     ->badge()->placeholder('—'),

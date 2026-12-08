@@ -89,12 +89,12 @@ class BookChatTest extends TestCase
 
     public function test_answer_uses_summaries_and_original_excerpts_and_is_saved_with_its_cost(): void
     {
-        $this->gemini('يرى المؤلف أن الصبر مفتاح الفرج [الفصل 1].');
+        $this->gemini('يرى المؤلف أن الصبر مفتاح الفرج [الفصل 1، الفصل 2].');
 
         $response = $this->ask('ماذا يقول عن الزبرجد والصبر؟')->assertOk();
 
         $this->assertStringContainsString('مفتاح الفرج', $response->json('html'));
-        $this->assertSame([1], array_column($response->json('sources'), 'number'));
+        $this->assertSame([1, 2], array_column($response->json('sources'), 'number')); // فصلان في قوس واحد
         Http::assertSent(function (Request $request) {
             $system = $request['systemInstruction']['parts'][0]['text'];
             $contents = $request->data()['contents'];
@@ -177,6 +177,63 @@ class BookChatTest extends TestCase
         $this->actingAs($this->admin)->get("/admin/book-chats/{$id}")->assertOk()
             ->assertSee('مفتاح الفرج')->assertSee('انسخ لي الفصل الأول')->assertSee('verbatim');
         $this->actingAs(User::factory()->create())->get('/admin/book-chats')->assertForbidden();
+    }
+
+    public function test_general_knowledge_is_kept_apart_from_what_the_book_says(): void
+    {
+        $this->gemini("يرى المؤلف أن الصبر مفتاح الفرج [الفصل 1].\n\n**@@GENERAL@@**\nالصبر في اللغة الحبس [الفصل 2].");
+
+        $response = $this->ask('ما معنى الصبر؟')->assertOk();
+
+        $this->assertStringContainsString('مفتاح الفرج', $response->json('html'));
+        $this->assertStringNotContainsString('الحبس', $response->json('html'));
+        $this->assertStringContainsString('الحبس', $response->json('general_html'));
+        $this->assertSame([1], array_column($response->json('sources'), 'number')); // لا فصل من القسم العام
+        Http::assertSent(fn (Request $r) => str_contains($r['systemInstruction']['parts'][0]['text'], BookChatService::GENERAL_MARKER));
+
+        $saved = BookChatMessage::where('role', 'assistant')->firstOrFail();
+        $this->assertSame('الصبر في اللغة الحبس [الفصل 2].', $saved->general);
+        $this->assertStringNotContainsString('@@', $saved->content);
+
+        // المحادثة المحفوظة تعرض القسمين، والسؤال التالي يرى الجواب كاملًا بعلامته
+        $this->actingAs($this->admin)->getJson(route('books.chat.show', ['chatbook', 'arabic', $response->json('chat_id')]))
+            ->assertOk()->assertJsonPath('messages.1.general_html', fn ($h) => str_contains($h, 'الحبس'));
+        $this->ask('وماذا بعد؟', null, ['chat_id' => $response->json('chat_id')])->assertOk();
+        Http::assertSent(fn (Request $r) => count($r['contents']) === 3
+            && str_contains($r['contents'][1]['parts'][0]['text'], BookChatService::GENERAL_MARKER));
+        $this->actingAs($this->admin)->get('/admin/book-chats/' . $response->json('chat_id'))->assertOk()->assertSee('الحبس');
+    }
+
+    public function test_general_knowledge_can_be_turned_off(): void
+    {
+        config(['services.book_chat.general_knowledge' => false]);
+        $this->gemini("من الكتاب [الفصل 1].\n@@GENERAL@@\nمن خارجه.");
+
+        $response = $this->ask('ما معنى الصبر؟')->assertOk();
+
+        $this->assertNull($response->json('general_html'));
+        Http::assertSent(fn (Request $r) => ! str_contains($r['systemInstruction']['parts'][0]['text'], BookChatService::GENERAL_MARKER));
+    }
+
+    public function test_a_question_in_another_language_searches_the_original_with_translated_keywords(): void
+    {
+        // أصل الكتاب بلغة غير لغة المحادثة: كلمات السؤال تُترجم أولًا
+        \Illuminate\Support\Facades\DB::table('search_chunks')->where('book_id', $this->book->id)->where('kind', 'original')
+            ->update(['language' => 'Russian']);
+        Http::fakeSequence('generativelanguage.googleapis.com/*')
+            ->push(['candidates' => [['content' => ['parts' => [['text' => 'الزبرجد حجر']]], 'finishReason' => 'STOP']],
+                'usageMetadata' => ['promptTokenCount' => 50, 'candidatesTokenCount' => 10]])
+            ->push(['candidates' => [['content' => ['parts' => [['text' => 'جواب [الفصل 1].']]], 'finishReason' => 'STOP']],
+                'usageMetadata' => ['promptTokenCount' => 4000, 'candidatesTokenCount' => 200]]);
+
+        $this->ask('ما الجوهرة المذكورة؟')->assertOk();
+
+        $sent = Http::recorded()->map(fn ($pair) => $pair[0]);
+        $this->assertCount(2, $sent);
+        $this->assertStringContainsString('into Russian', $sent[0]['systemInstruction']['parts'][0]['text']);
+        $turn = collect($sent[1]['contents'])->last()['parts'][0]['text'];
+        $this->assertStringContainsString('الزبرجد', $turn); // المقطع وُجد بالكلمة المترجمة
+        $this->assertSame([4050, 210], [BookChatMessage::where('role', 'assistant')->value('input_tokens'), BookChatMessage::where('role', 'assistant')->value('output_tokens')]);
     }
 
     public function test_copied_run_detection(): void

@@ -1197,5 +1197,9 @@
     "This chat answers specific questions about the book; it does not write long summaries or texts. For a full summary, read the book summary page: :url": "هذه المحادثة للأسئلة المحددة عن الكتاب، ولا تكتب ملخصات أو نصوصًا طويلة. للملخص الكامل اقرأ صفحة ملخص الكتاب: :url",
     "Ask about an idea, a chapter or a term in this book. Answers are short and based on the book's content.": "اسأل عن فكرة أو فصل أو مصطلح في هذا الكتاب. الأجوبة موجزة ومن محتوى الكتاب.",
     "Reading the book…": "أقرأ الكتاب…",
-    "Your question about the book…": "سؤالك عن الكتاب…"
+    "Your question about the book…": "سؤالك عن الكتاب…",
+    "From the book": "من الكتاب",
+    "General context, from outside the book": "توضيح عام، من خارج الكتاب",
+    "From the assistant's general knowledge, not the book; it may contain errors.": "من المعرفة العامة للمساعد، لا من الكتاب، وقد يحتمل الخطأ.",
+    "General context": "توضيح عام"
 }

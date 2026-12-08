@@ -44,6 +44,7 @@ class BookChatController extends Controller
                 ->map(fn ($m) => [
                     'role' => $m->role,
                     'html' => $m->role === 'assistant' ? $this->site->render($m->content) : e($m->content),
+                    'general_html' => $m->role === 'assistant' && $m->general ? $this->site->render($m->general) : null,
                     'sources' => $m->sources ?? [],
                 ])->values(),
         ]);

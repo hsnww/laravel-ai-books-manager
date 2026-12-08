@@ -73,6 +73,8 @@ return [
         'provider' => env('BOOK_CHAT_PROVIDER', 'gemini'),
         // سقف التكلفة اليومية لكل المحادثات بالدولار: عند بلوغه تتوقف الميزة حتى الغد
         'daily_budget' => (float) env('BOOK_CHAT_DAILY_BUDGET', 3),
+        // توضيح عام من معرفة النموذج (تعريف مصطلح، سياق، المؤلف) في قسم مستقل بعد ما جاء من الكتاب
+        'general_knowledge' => (bool) env('BOOK_CHAT_GENERAL_KNOWLEDGE', true),
     ],
 
     // نموذج مفتوح على جهاز محلي بواجهة متوافقة مع OpenAI (Ollama أو LM Studio).

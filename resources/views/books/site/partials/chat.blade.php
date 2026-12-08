@@ -43,6 +43,9 @@
             </p>
             <template x-for="(m, i) in messages" :key="i">
                 <div :class="m.role === 'user' ? 'ms-8 bg-blue-50 text-stone-800' : 'me-4 bg-stone-50 text-stone-800'" class="rounded-xl px-3 py-2">
+                    <template x-if="m.role === 'assistant' && m.general_html">
+                        <p class="text-xs font-semibold text-blue-800 mb-1"><i class="fas fa-book me-1"></i>{{ __('From the book') }}</p>
+                    </template>
                     <div class="prose prose-sm max-w-none" x-html="m.html"></div>
                     <template x-if="m.sources && m.sources.length">
                         <div class="mt-2 flex flex-wrap gap-1">
@@ -50,6 +53,14 @@
                                 <a :href="s.url" class="text-xs px-2 py-0.5 rounded-full bg-white ring-1 ring-stone-200 text-blue-700 hover:bg-blue-50"
                                    x-text="s.number + ' · ' + (s.title || '')"></a>
                             </template>
+                        </div>
+                    </template>
+                    {{-- توضيح عام: من معرفة النموذج، منفصل بصريًا عما جاء من الكتاب --}}
+                    <template x-if="m.general_html">
+                        <div class="mt-3 rounded-lg bg-white ring-1 ring-stone-200 px-3 py-2">
+                            <p class="text-xs font-semibold text-stone-500 mb-1"><i class="fas fa-circle-info me-1"></i>{{ __('General context, from outside the book') }}</p>
+                            <div class="prose prose-sm max-w-none text-stone-600" x-html="m.general_html"></div>
+                            <p class="mt-1 text-[11px] text-stone-400">{{ __('From the assistant\'s general knowledge, not the book; it may contain errors.') }}</p>
                         </div>
                     </template>
                 </div>
@@ -102,7 +113,7 @@
                     });
                     const data = await r.json().catch(() => ({}));
                     if (data.chat_id) { this.chatId = data.chat_id; localStorage.setItem(this.key, data.chat_id); }
-                    if (r.ok) { this.messages.push({ role: 'assistant', html: data.html, sources: data.sources || [] }); }
+                    if (r.ok) { this.messages.push({ role: 'assistant', html: data.html, general_html: data.general_html, sources: data.sources || [] }); }
                     else { this.error = data.error || data.message || @js(__('The assistant could not answer now. Please try again.')); }
                 } catch (e) {
                     this.error = @js(__('The assistant could not answer now. Please try again.'));
