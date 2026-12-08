@@ -194,6 +194,23 @@ class LocalAiProviderTest extends TestCase
         $this->assertFalse(BatchPlanner::isContentsPage('0002_فهم الذات.txt', str_repeat("سطر من نص عادي بلا أرقام.\n", 20)));
     }
 
+    public function test_short_front_matter_pages_are_skipped(): void
+    {
+        // صفحة غلاف من 400 حرف في أول الكتاب: كان النموذج يعتذر عنها فتفشل مع ترجماتها
+        \Illuminate\Support\Facades\Storage::fake('books');
+        $book = \App\Models\Book::create(['book_identify' => 'coverbook', 'book_language' => 'en']);
+        \Illuminate\Support\Facades\Storage::disk('books')->put('extracted_texts/coverbook/0001_BUILT_TO_LAST.txt', str_repeat('Cover text ', 40));
+        \Illuminate\Support\Facades\Storage::disk('books')->put('extracted_texts/coverbook/0005_Short_Chapter.txt', str_repeat('Chapter text ', 40));
+
+        $run = app(BatchPlanner::class)->create($book, ['types' => ['summarize'], 'primary_language' => 'English',
+            'languages' => ['English', 'Arabic'], 'files' => null, 'skip_existing' => true, 'provider' => 'local'], null);
+
+        $this->assertSame(['skipped'], $run->tasks()->where('original_file', '0001_BUILT_TO_LAST.txt')->pluck('status')->unique()->values()->all());
+        // الحد الأعلى لأول الكتاب فقط
+        $this->assertSame(['pending'], $run->tasks()->where('original_file', '0005_Short_Chapter.txt')->where('language', 'English')->pluck('status')->all());
+        $this->assertSame([600, 300], [BatchPlanner::minChars('0003_x.txt'), BatchPlanner::minChars('0004_x.txt')]);
+    }
+
     public function test_a_chapter_longer_than_the_context_is_condensed_then_summarized(): void
     {
         \App\Models\Book::create(['book_identify' => 'hugebook', 'book_language' => 'ar']);

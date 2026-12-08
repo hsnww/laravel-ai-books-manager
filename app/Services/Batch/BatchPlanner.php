@@ -43,6 +43,18 @@ class BatchPlanner
      */
     public const MIN_CHAPTER_CHARS = 300;
 
+    /** في أول الكتاب (الملفات 1–3) يُعد الملف القصير صفحة تمهيدية (غلاف، عنوان، حقوق) فيُتخطى حتى هذا الطول */
+    public const FRONT_MATTER_CHARS = 600;
+
+    private const FRONT_MATTER_FILES = 3;
+
+    /** أقل طول يستحق المعالجة لهذا الملف: أعلى في صفحات أول الكتاب */
+    public static function minChars(string $file): int
+    {
+        return preg_match('/^(\d+)/', basename($file), $m) && (int) $m[1] >= 1 && (int) $m[1] <= self::FRONT_MATTER_FILES
+            ? self::FRONT_MATTER_CHARS : self::MIN_CHAPTER_CHARS;
+    }
+
     /** توجيه النموذج وقواعد الحقوق تقريبًا */
     private const PROMPT_TOKENS = 800;
 
@@ -91,7 +103,7 @@ class BatchPlanner
         $withTranslations = function (array $primaryTask, bool $exists, callable $existsIn) use ($add, $extra, $skip) {
             // الفصل بلا نص كافٍ، أو صفحة فهرس/محتويات: يُتخطى هو وترجماته (لا مصدر لها)
             $contents = (bool) ($primaryTask['contents'] ?? false);
-            if ($tooShort = ($primaryTask['input_kind'] === 'chapter' && ($contents || $primaryTask['chars'] < self::MIN_CHAPTER_CHARS))) {
+            if ($tooShort = ($primaryTask['input_kind'] === 'chapter' && ($contents || $primaryTask['chars'] < self::minChars($primaryTask['original_file'])))) {
                 $primaryTask = ['skipped' => true, 'too_short' => ! $contents] + $primaryTask;
             }
             // الأساسية الموجودة تُسجل متخطاة، وتبقى مصدر ترجماتها (يُعدّ "متخطى" اعتمادًا مكتملًا)
@@ -158,7 +170,7 @@ class BatchPlanner
                 }
                 $text = $this->inputs->chapter($book, $file);
                 $len = mb_strlen($text);
-                if ($len < self::MIN_CHAPTER_CHARS || self::isContentsPage($file, $text)) {
+                if ($len < self::minChars($file) || self::isContentsPage($file, $text)) {
                     continue; // لا ملخص لصفحة الغلاف والفهرس وأمثالهما
                 }
                 $summaryChars += self::OUTPUT_TOKENS['summarize'] * 3;
