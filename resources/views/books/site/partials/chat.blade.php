@@ -166,8 +166,9 @@
                     if ('balance' in data) { this.balance = data.balance; }
                     if (data.code) { this.code = data.code; this.messages.pop(); this.question = q; }
                     if (r.ok) { this.messages.push({ role: 'assistant', html: data.html, general_html: data.general_html, sources: data.sources || [], points: data.points }); }
+                    else if (!data.code) { this.error = data.error || data.message || @js(__('The assistant could not answer now. Please try again.')); }
+                    // آخر سؤال في تجربة الزائر: يُعرض جوابه، ثم بطاقة التسجيل
                     if (this.trialLeft === 0 && !this.code) { this.code = 'trial_over'; }
-                    else { this.error = data.error || data.message || @js(__('The assistant could not answer now. Please try again.')); }
                 } catch (e) {
                     this.error = @js(__('The assistant could not answer now. Please try again.'));
                 } finally { this.busy = false; this.scroll(); }
