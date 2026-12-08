@@ -83,6 +83,14 @@ class BookChatResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('book_id')->label(__('Book'))->relationship('book', 'book_identify')->searchable(),
                 Tables\Filters\SelectFilter::make('user_id')->label(__('User'))->relationship('user', 'name')->searchable(),
+                Tables\Filters\SelectFilter::make('audience')->label(__('Role'))
+                    ->options(fn () => ['__guest' => __('Visitors (not signed in)')]
+                        + \Spatie\Permission\Models\Role::orderBy('name')->pluck('name', 'name')->map(fn ($n) => \App\Support\PermissionLabels::role($n))->all())
+                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
+                        null, '' => $query,
+                        '__guest' => $query->whereNull('user_id'),
+                        default => $query->whereHas('user', fn ($u) => $u->role($data['value'])),
+                    }),
                 Tables\Filters\Filter::make('flagged')->label(__('Flagged'))
                     ->query(fn (Builder $query) => $query->whereHas('messages', fn ($m) => $m->whereNotNull('flag'))),
                 Tables\Filters\Filter::make('general')->label(__('General context'))

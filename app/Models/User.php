@@ -89,4 +89,21 @@ class User extends Authenticatable implements MustVerifyEmail, FilamentUser
     {
         return $this->hasRole('super_admin');
     }
+
+    /** حركات محفظة النقاط (المحادثة مع الكتاب) */
+    public function pointTransactions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(PointTransaction::class)->latest('id');
+    }
+
+    public function bookChats(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(BookChat::class);
+    }
+
+    /** رسائل محادثاته مع الكتب كلها (لقياس استهلاكه) */
+    public function chatMessages(): \Illuminate\Database\Eloquent\Relations\HasManyThrough
+    {
+        return $this->hasManyThrough(BookChatMessage::class, BookChat::class);
+    }
 }

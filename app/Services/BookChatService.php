@@ -48,8 +48,15 @@ class BookChatService
     public const LIMITS = [
         'super' => [['minute', 20, 60], ['day', 300, 86400]],
         'user' => [['minute', 4, 60], ['day', 30, 86400]],
-        'guest' => [['minute', 3, 60], ['day', 15, 86400]],
+        // الزائر: حد دقيقة ضد الإغراق فقط، وعدد أسئلته كلها تحدده التجربة (guestTrial)
+        'guest' => [['minute', 3, 60]],
     ];
+
+    /** أسئلة التجربة للزائر غير المسجل، ثم يُطلب منه التسجيل */
+    public const DEFAULT_GUEST_TRIAL = 3;
+
+    /** مدة تذكّر تجربة الزائر (بالجلسة وبعنوان IP، فلا يعيدها مسح الكوكيز) */
+    public const GUEST_TRIAL_DAYS = 30;
 
     public function __construct(private BookSiteService $site, private AiProcessorService $ai)
     {
@@ -116,11 +123,77 @@ class BookChatService
      */
     public function ask(?User $user, Book $book, string $language, string $question, ?int $chatId = null, ?string $provider = null, ?string $guestKey = null): array
     {
+        if (! $user && ! $guestKey) {
+            return ['status' => 403, 'code' => 'sign_in', 'error' => __('Sign in to chat with the book.')];
+        }
+        // الأعضاء: بريد موثَّق، لنتأكد أن لكل عضو بريدًا نشطًا نتواصل معه به
+        if ($user && ! $user->hasVerifiedEmail() && ! $user->hasRole('super_admin')) {
+            return ['status' => 403, 'code' => 'unverified', 'error' => __('Verify your email address to use the chat with the book.')];
+        }
+        if (! $user && self::guestTrialLeft($guestKey) <= 0) {
+            return ['status' => 401, 'code' => 'trial_over', 'trial_left' => 0,
+                'error' => __('You used the free trial questions. Create a free account to continue, and get :points points.', ['points' => PointWallet::settings()['signup']])];
+        }
+        $wallet = PointWallet::applies($user);
+        if ($wallet) {
+            PointWallet::ensureGranted($user);
+            if (PointWallet::balance($user) <= 0) {
+                return ['status' => 402, 'code' => 'no_points', 'balance' => 0,
+                    'error' => __('Your points balance has run out. Contact us to top up your wallet.')];
+            }
+        }
+
+        $result = $this->answer($user, $book, $language, $question, $chatId, $provider, $guestKey);
+
+        // تُحتسب من التجربة كل سؤال قُبل (لا ما رُفض قبل القراءة أو فشل)
+        if (! $user && in_array($result['status'], [200], true)) {
+            self::useGuestTrial($guestKey);
+        }
+        if (! $user) {
+            $result['trial_left'] = self::guestTrialLeft($guestKey);
+        } elseif ($wallet) {
+            $result['balance'] = PointWallet::balance($user);
+        }
+
+        return $result;
+    }
+
+    // ---------------------------------------------------------------- تجربة الزائر
+
+    public static function guestTrial(): int
+    {
+        return max(0, (int) (\App\Models\SiteSetting::value('book_chat_guest_trial') ?? self::DEFAULT_GUEST_TRIAL));
+    }
+
+    /** الأسئلة الباقية للزائر: الأكثر استعمالًا من جلسته أو من عنوان IP */
+    public static function guestTrialLeft(?string $guestKey): int
+    {
+        $used = max(array_map(fn ($key) => (int) \Illuminate\Support\Facades\Cache::get($key, 0), self::guestTrialKeys($guestKey)));
+
+        return max(0, self::guestTrial() - $used);
+    }
+
+    private static function useGuestTrial(?string $guestKey): void
+    {
+        foreach (self::guestTrialKeys($guestKey) as $key) {
+            \Illuminate\Support\Facades\Cache::put($key, (int) \Illuminate\Support\Facades\Cache::get($key, 0) + 1, now()->addDays(self::GUEST_TRIAL_DAYS));
+        }
+    }
+
+    /** @return array<int, string> */
+    private static function guestTrialKeys(?string $guestKey): array
+    {
+        $ip = hash_hmac('sha256', (string) request()->ip(), (string) config('app.key'));
+
+        return array_values(array_filter(['book-chat-trial:ip:' . $ip, $guestKey ? 'book-chat-trial:g:' . hash('sha256', $guestKey) : null]));
+    }
+
+    // ----------------------------------------------------------------
+
+    private function answer(?User $user, Book $book, string $language, string $question, ?int $chatId, ?string $provider, ?string $guestKey): array
+    {
         $question = trim(preg_replace('/\s+/u', ' ', $question));
         $ar = $language === 'Arabic';
-        if (! $user && ! $guestKey) {
-            return ['status' => 403, 'error' => __('Sign in to chat with the book.')];
-        }
 
         if ($limited = $this->throttle($user)) {
             return ['status' => 429, 'error' => $limited];
@@ -565,8 +638,13 @@ class BookChatService
 
     private function reply(BookChat $chat, Book $book, string $language, string $answer, array $sources, ?string $flag, array $usage = [], bool $truncated = false, bool $persist = true, ?string $general = null): array
     {
+        $points = null;
         if ($persist) {
-            $this->store($chat, ['role' => 'assistant', 'content' => $answer, 'general' => $general, 'sources' => $sources ?: null, 'flag' => $flag] + $usage);
+            $message = $this->store($chat, ['role' => 'assistant', 'content' => $answer, 'general' => $general, 'sources' => $sources ?: null, 'flag' => $flag] + $usage);
+            // يُخصم الجواب المقروء من النموذج فقط (لا الرد الجاهز، ولا الخطأ، ولا المحجوب)
+            if ($usage && ! $flag && $chat->user_id && ($owner = User::find($chat->user_id)) && PointWallet::applies($owner)) {
+                $points = PointWallet::charge($owner, (float) ($usage['cost'] ?? 0), $message);
+            }
         }
 
         return [
@@ -574,18 +652,20 @@ class BookChatService
             'html' => $this->site->render($answer . ($truncated && ! $general ? ' …' : '')),
             'general' => $general,
             'general_html' => $general ? $this->site->render($general . ($truncated ? ' …' : '')) : null,
-            'sources' => $sources, 'flag' => $flag, 'truncated' => $truncated,
+            'sources' => $sources, 'flag' => $flag, 'truncated' => $truncated, 'points' => $points,
         ];
     }
 
-    private function store(BookChat $chat, array $attributes): void
+    private function store(BookChat $chat, array $attributes): BookChatMessage
     {
-        $chat->messages()->create($attributes);
+        $message = $chat->messages()->create($attributes);
         BookChat::whereKey($chat->id)->update([
             'messages_count' => DB::raw('messages_count + 1'),
             'cost' => DB::raw('cost + ' . (float) ($attributes['cost'] ?? 0)),
             'updated_at' => now(),
         ]);
+
+        return $message;
     }
 
     private function chapterLabel(string $language): string

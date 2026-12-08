@@ -10,7 +10,7 @@ class BookChatMessage extends Model
 {
     public const UPDATED_AT = null;
 
-    protected $fillable = ['book_chat_id', 'role', 'content', 'general', 'sources', 'provider', 'input_tokens', 'output_tokens', 'cost', 'flag'];
+    protected $fillable = ['book_chat_id', 'role', 'content', 'general', 'sources', 'provider', 'input_tokens', 'output_tokens', 'cost', 'flag', 'points'];
 
     protected $casts = ['sources' => 'array', 'cost' => 'float', 'created_at' => 'datetime'];
 

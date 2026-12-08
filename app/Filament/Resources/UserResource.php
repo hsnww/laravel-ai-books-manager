@@ -117,6 +117,8 @@ class UserResource extends Resource
                     ->state(fn (User $record) => $record->canManageBooks())
                     ->boolean(),
                 Tables\Columns\IconColumn::make('email_verified_at')->label(__('Verified'))->boolean(),
+                Tables\Columns\TextColumn::make('points_balance')->label(__('Points'))->numeric()->sortable()
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('created_at')->label(__('Registered'))->date()->sortable(),
             ])
             ->filters([
@@ -126,6 +128,9 @@ class UserResource extends Resource
                     ->getOptionLabelFromRecordUsing(fn (Role $record) => PermissionLabels::role($record->name)),
             ])
             ->actions([
+                Tables\Actions\ActionGroup::make(\App\Filament\Pages\BookChatUsage::walletActions())
+                    ->label(__('Points wallet'))->icon('heroicon-o-wallet')->color('gray')
+                    ->visible(fn () => auth()->user()?->hasRole('super_admin')),
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make()
                     // لا يحذف المدير نفسه، ولا آخر مدير عام

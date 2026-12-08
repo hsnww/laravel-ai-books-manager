@@ -55,7 +55,10 @@ class SiteSettings extends Page implements HasForms
         $this->form->fill(collect(self::keys())->mapWithKeys(fn ($k) => [$k => SiteSetting::value($k)])->all()
             + ['comments_require_approval' => \App\Models\Comment::requiresApproval()]
             + ['book_chat_enabled' => $chat['enabled'], 'book_chat_audience' => $chat['audience'],
-                'book_chat_roles' => $chat['roles'], 'book_chat_users' => $chat['users']]);
+                'book_chat_roles' => $chat['roles'], 'book_chat_users' => $chat['users'],
+                'book_chat_guest_trial' => \App\Services\BookChatService::guestTrial()]
+            + (fn ($w) => ['book_chat_wallet' => $w['enabled'], 'book_chat_signup_points' => $w['signup'],
+                'book_chat_markup' => $w['markup'], 'book_chat_wallet_exempt_roles' => $w['exempt_roles']])(\App\Services\PointWallet::settings()));
     }
 
     /** name_ar, name_en, tagline_ar, ... ثم الإعدادات العامة (غير المرتبطة بلغة) */
@@ -159,6 +162,39 @@ class SiteSettings extends Page implements HasForms
                             ->getOptionLabelsUsing(fn (array $values) => \App\Models\User::whereIn('id', $values)->pluck('name', 'id')->all())
                             ->helperText(__('In addition to the chosen roles.'))
                             ->visible(fn (Forms\Get $get) => $get('book_chat_enabled') && $get('book_chat_audience') === 'selected'),
+                        Forms\Components\TextInput::make('book_chat_guest_trial')
+                            ->label(__('Free trial questions for visitors'))
+                            ->helperText(__('After them the visitor is asked to create an account. Members must verify their email address to use the chat.'))
+                            ->numeric()->minValue(0)->maxValue(20)->required()
+                            ->visible(fn (Forms\Get $get) => $get('book_chat_enabled') && $get('book_chat_audience') === 'everyone'),
+                        Forms\Components\Fieldset::make(__('Points wallet'))
+                            ->visible(fn (Forms\Get $get) => (bool) $get('book_chat_enabled'))
+                            ->columns(3)
+                            ->schema([
+                                Forms\Components\Toggle::make('book_chat_wallet')
+                                    ->label(__('Charge members points for each answer'))
+                                    ->helperText(__('1000 points = $1. Each answer costs its actual cost × the markup. A member with an empty wallet cannot ask until topped up (Chat usage page).'))
+                                    ->live()->columnSpanFull(),
+                                Forms\Components\TextInput::make('book_chat_signup_points')
+                                    ->label(__('Welcome points'))
+                                    ->helperText(__('Given once, after the email address is verified.'))
+                                    ->numeric()->minValue(0)->required()
+                                    ->visible(fn (Forms\Get $get) => (bool) $get('book_chat_wallet')),
+                                Forms\Components\TextInput::make('book_chat_markup')
+                                    ->label(__('Markup'))
+                                    ->numeric()->minValue(1)->maxValue(20)->step(0.5)->required()->live(onBlur: true)
+                                    ->helperText(fn (Forms\Get $get) => __('An average question now ≈ :points points (actual cost $:cost).', [
+                                        'cost' => number_format($avg = self::averageQuestionCost(), 4),
+                                        'points' => \App\Services\PointWallet::pointsFor($avg, (float) ($get('book_chat_markup') ?: 1)),
+                                    ]))
+                                    ->visible(fn (Forms\Get $get) => (bool) $get('book_chat_wallet')),
+                                Forms\Components\Select::make('book_chat_wallet_exempt_roles')
+                                    ->label(__('Roles not charged'))
+                                    ->multiple()
+                                    ->options(fn () => \Spatie\Permission\Models\Role::where('name', '!=', 'super_admin')->orderBy('name')->pluck('name', 'name')->all())
+                                    ->helperText(__('The super admin is never charged.'))
+                                    ->visible(fn (Forms\Get $get) => (bool) $get('book_chat_wallet')),
+                            ]),
                     ]),
                 Forms\Components\Section::make(__('Statistics'))
                     ->schema([
@@ -182,6 +218,15 @@ class SiteSettings extends Page implements HasForms
         ];
     }
 
+    /** متوسط تكلفة الجواب الفعلية في آخر 30 يومًا (لتقدير سعر السؤال بالنقاط) */
+    public static function averageQuestionCost(): float
+    {
+        $avg = (float) \App\Models\BookChatMessage::where('role', 'assistant')->whereNotNull('provider')->whereNull('flag')
+            ->where('created_at', '>=', now()->subDays(30))->avg('cost');
+
+        return $avg > 0 ? $avg : 0.0106;
+    }
+
     public function save(): void
     {
         $data = $this->form->getState();
@@ -193,7 +238,18 @@ class SiteSettings extends Page implements HasForms
                 'book_chat_audience' => $data['book_chat_audience'] ?? \App\Services\BookChatService::access()['audience'],
                 'book_chat_roles' => implode(',', (array) ($data['book_chat_roles'] ?? \App\Services\BookChatService::access()['roles'])),
                 'book_chat_users' => implode(',', array_map('intval', (array) ($data['book_chat_users'] ?? \App\Services\BookChatService::access()['users']))),
-            ]);
+                'book_chat_guest_trial' => (string) (int) ($data['book_chat_guest_trial'] ?? \App\Services\BookChatService::guestTrial()),
+            ]
+            + (function () use ($data) {
+                $wallet = \App\Services\PointWallet::settings();
+
+                return [
+                    'book_chat_wallet' => array_key_exists('book_chat_wallet', $data) ? (! empty($data['book_chat_wallet']) ? '1' : '0') : ($wallet['enabled'] ? '1' : '0'),
+                    'book_chat_signup_points' => (string) (int) ($data['book_chat_signup_points'] ?? $wallet['signup']),
+                    'book_chat_markup' => (string) (float) ($data['book_chat_markup'] ?? $wallet['markup']),
+                    'book_chat_wallet_exempt_roles' => implode(',', (array) ($data['book_chat_wallet_exempt_roles'] ?? $wallet['exempt_roles'])),
+                ];
+            })());
 
         Notification::make()->title(__('Site settings saved.'))->success()->send();
     }
