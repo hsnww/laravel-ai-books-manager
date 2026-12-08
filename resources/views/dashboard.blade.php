@@ -73,11 +73,38 @@
         {{-- الكتب وأدواتها --}}
         <section class="lg:col-span-2">
             <div class="flex items-center justify-between mb-3">
-                <h2 class="text-lg font-bold text-stone-900">{{ __('Your books') }}</h2>
+                <h2 class="text-lg font-bold text-stone-900">{{ __('Your books') }}
+                    <span class="text-sm font-normal text-stone-500 tabular-nums">({{ $books->total() }})</span>
+                </h2>
                 <a href="{{ route('books.index') }}" class="text-sm text-blue-700 hover:text-blue-900">{{ __('View all') }}</a>
             </div>
 
-            @if ($cards->isEmpty())
+            {{-- البحث بالعنوان أو المؤلف، وعدد الكتب في الصفحة --}}
+            <form method="GET" action="{{ route('dashboard') }}" class="mb-3 flex flex-wrap items-center gap-2" role="search">
+                <div class="relative flex-1 min-w-[14rem]">
+                    <i class="fas fa-search absolute top-1/2 -translate-y-1/2 start-3 text-stone-400 text-sm"></i>
+                    <input type="search" name="q" value="{{ $search }}" maxlength="100" placeholder="{{ __('Search by book title or author') }}"
+                           class="w-full ps-9 rounded-xl border-stone-300 text-sm focus:border-blue-500 focus:ring-blue-500">
+                </div>
+                <label class="flex items-center gap-1.5 text-sm text-stone-600">{{ __('Per page') }}
+                    <select name="per_page" onchange="this.form.submit()" class="rounded-xl border-stone-300 text-sm py-2">
+                        @foreach (\App\Http\Controllers\DashboardController::PER_PAGE as $n)
+                            <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm hover:bg-blue-700">{{ __('Search') }}</button>
+                @if ($search !== '')
+                    <a href="{{ route('dashboard', ['per_page' => $perPage]) }}" class="text-sm text-stone-500 hover:text-stone-800">{{ __('Clear') }}</a>
+                @endif
+            </form>
+
+            @if ($cards->isEmpty() && $search !== '')
+                <div class="bg-white rounded-2xl ring-1 ring-stone-200 p-10 text-center text-stone-600">
+                    <i class="fas fa-search text-3xl text-stone-300"></i>
+                    <p class="mt-3">{{ __('No books match ":q".', ['q' => $search]) }}</p>
+                </div>
+            @elseif ($cards->isEmpty())
                 <div class="bg-white rounded-2xl ring-1 ring-stone-200 p-10 text-center text-stone-600">
                     <i class="fas fa-book text-3xl text-stone-300"></i>
                     <p class="mt-3">{{ __('No books yet. Upload your first book to get started.') }}</p>
@@ -119,6 +146,9 @@
                         </li>
                     @endforeach
                 </ul>
+                @if ($books->hasPages())
+                    <div class="mt-4">{{ $books->onEachSide(1)->links() }}</div>
+                @endif
             @endif
         </section>
 

@@ -1210,5 +1210,7 @@
     "posts about the chapter, after the introduction": "تغريدات عن الفصل بعد تغريدة التعريف",
     "One thread for the book: one post per chapter": "سلسلة واحدة للكتاب: تغريدة لكل فصل",
     "From the chapter summaries (missing ones are added); each post links to its chapter page.": "من ملخصات الفصول (تُضاف الناقصة)، وكل تغريدة برابط صفحة فصلها.",
-    "One post per chapter": "تغريدة لكل فصل"
+    "One post per chapter": "تغريدة لكل فصل",
+    "Per page": "في الصفحة",
+    "No books match \":q\".": "لا كتب تطابق «:q»."
 }
