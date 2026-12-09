@@ -15,7 +15,26 @@
 <div {{ $attributes->class('group relative flex bg-white dark:bg-gray-800 rounded-2xl ring-1 ring-stone-200 dark:ring-gray-700 hover:ring-blue-300 hover:shadow-md transition') }}
      :class="$data.view === 'list' ? 'flex-row items-start gap-4 p-4' : 'flex-col p-4'">
 
-    @if ($card->cover)
+    @php
+        $volumes = (int) ($card->volumes ?? 1);
+        $stack = $card->stack ?? collect();
+    @endphp
+    @if ($card->cover && $volumes > 1)
+        {{-- كتاب من عدة أجزاء: غلاف الجزء الأول في الأمام، وأغلفة الأجزاء التالية خلفه متراكبة --}}
+        <div class="relative shrink-0" x-bind:class="$data.view === 'list' ? 'w-20 sm:w-24 me-2 mt-2' : 'w-full max-w-[14rem] mx-auto sm:max-w-none mb-4 mt-3 pe-3'">
+            @foreach ([1, 0] as $layer)
+                @php $behind = $stack[$layer] ?? $card->cover; @endphp
+                @if ($layer === 1 && $volumes < 3)
+                    @continue
+                @endif
+                <div class="absolute inset-0 rounded-lg overflow-hidden ring-1 ring-black/10 shadow-sm {{ $layer === 1 ? 'translate-x-3 -translate-y-3 rtl:-translate-x-3 opacity-60' : 'translate-x-1.5 -translate-y-1.5 rtl:-translate-x-1.5 opacity-80' }}"
+                     aria-hidden="true">
+                    <x-book-cover :cover="$behind" :decorative="true" class="w-full h-full" />
+                </div>
+            @endforeach
+            <x-book-cover :cover="$card->cover" class="relative rounded-lg shadow-md group-hover:shadow-lg transition w-full" />
+        </div>
+    @elseif ($card->cover)
         <x-book-cover :cover="$card->cover" class="rounded-lg shadow-sm group-hover:shadow-md transition"
                       x-bind:class="$data.view === 'list' ? 'w-20 sm:w-24' : 'w-full max-w-[14rem] mx-auto sm:max-w-none mb-4'" />
     @endif
@@ -32,6 +51,16 @@
                 </span>
             @endif
             <span class="flex items-center gap-2">
+                @if ($card->featured ?? false)
+                    <span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200 font-medium" title="{{ __('Pinned by the library') }}">
+                        <i class="fas fa-star me-1"></i>{{ __('Featured') }}
+                    </span>
+                @endif
+                @if ($volumes > 1)
+                    <span class="px-2 py-0.5 rounded-full bg-stone-100 dark:bg-gray-700 text-stone-700 dark:text-gray-200 font-medium">
+                        <i class="fas fa-layer-group me-1"></i>{{ __(':n volumes', ['n' => $volumes]) }}
+                    </span>
+                @endif
                 @if ($card->original_language)
                     <span class="text-stone-400 dark:text-gray-400">{{ app(\App\Services\BookSiteService::class)->nativeName($card->original_language) }}</span>
                 @endif

@@ -576,7 +576,12 @@ class BookSiteService
             ? DB::table('book_pins')->where('user_id', auth()->id())->whereIn('book_id', $ids)->pluck('book_id')->flip()
             : collect();
 
-        return $books->map(function (Book $book) use ($enhanced, $summaries, $articles, $preferred, $covers, $pinnedIds) {
+        // الكتب متعددة الأجزاء: عدد أجزائها الظاهرة، وأغلفة الأجزاء التالية (تُرسم خلف غلاف البطاقة)
+        $seriesIds = $books->pluck('series_id')->filter()->unique();
+        $volumes = $seriesIds->isEmpty() ? collect() : Book::listed()->whereIn('series_id', $seriesIds)
+            ->with('covers')->orderByRaw('volume_number IS NULL')->orderBy('volume_number')->orderBy('id')->get()->groupBy('series_id');
+
+        return $books->map(function (Book $book) use ($enhanced, $summaries, $articles, $preferred, $covers, $pinnedIds, $volumes) {
             $book->setRelation('covers', $covers->get($book->id, collect()));
             $info = $this->info($book, $preferred);
             // اللغات والفصول بنفس منطق موقع الكتاب: نص محسّن، أو نص مستخرج بلغته الأصلية، أو ملخصات
@@ -607,6 +612,12 @@ class BookSiteService
                 'cover' => $book->coverFor($preferred, $this->normalizeLanguage($book->book_language)),
                 'categories' => $book->categories,
                 'pinned' => $pinnedIds->has($book->id),
+                'featured' => $book->featured_at !== null,
+                'volumes' => $book->series_id ? max(1, $volumes->get($book->series_id, collect())->count()) : 1,
+                'stack' => $book->series_id
+                    ? $volumes->get($book->series_id, collect())->reject(fn ($v) => $v->id === $book->id)->take(2)
+                        ->map(fn ($v) => $v->coverFor($preferred, $this->normalizeLanguage($v->book_language)))->filter()->values()
+                    : collect(),
             ];
         });
     }

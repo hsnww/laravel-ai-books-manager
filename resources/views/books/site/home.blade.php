@@ -61,6 +61,26 @@
                 </p>
             @endif
 
+            {{-- كتاب من عدة أجزاء: روابط الأجزاء كلها، والجزء الحالي مميز --}}
+            @php $volumes = $book->volumes(); @endphp
+            @if ($volumes->count() > 1)
+                <nav class="mt-6" aria-label="{{ __('Volumes of this book') }}">
+                    <p class="text-sm font-semibold text-stone-700 mb-2">
+                        <i class="fas fa-layer-group me-1.5 text-stone-400"></i>{{ __('This book has :n volumes', ['n' => $volumes->count()]) }}
+                    </p>
+                    <div class="flex flex-wrap gap-1.5">
+                        @foreach ($volumes as $volume)
+                            @if ($volume->is($book))
+                                <span class="min-w-9 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-medium text-center" aria-current="page">{{ $volume->volume_number ?: $loop->iteration }}</span>
+                            @else
+                                <a href="{{ route('books.show', $volume->siteKey()) }}" title="{{ __('Volume :n', ['n' => $volume->volume_number ?: $loop->iteration]) }}"
+                                   class="min-w-9 px-3 py-1.5 rounded-lg bg-white ring-1 ring-stone-200 text-stone-700 text-sm text-center hover:bg-blue-50 hover:text-blue-700">{{ $volume->volume_number ?: $loop->iteration }}</a>
+                            @endif
+                        @endforeach
+                    </div>
+                </nav>
+            @endif
+
             @if ($info?->book_summary)
                 <div class="reader mt-8 text-stone-700">
                     {!! $site->render($info->book_summary) !!}

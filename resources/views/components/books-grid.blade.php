@@ -3,10 +3,18 @@
     لكل قسم عرضه الافتراضي (default) ومفتاح حفظ (key)، فيُحفظ اختيار الزائر لكل قسم وحده في متصفحه.
     الاستخدام: <x-books-grid default="list" key="pinned"> @foreach (...) <x-book-card :card="$card" /> @endforeach </x-books-grid>
 --}}
-@props(['default' => 'grid', 'key' => 'books'])
+@props(['default' => 'grid', 'key' => 'books', 'toggle' => true])
 
 @php $storageKey = 'booksView.' . $key; @endphp
 
+@if (! $toggle)
+    {{-- عرض ثابت بلا زر تبديل (مثل الكتب المثبتة: شبكة دائمًا) --}}
+    <div x-data="{ view: @js($default) }" {{ $attributes }}>
+        <div class="grid gap-4" :class="view === 'list' ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 sm:auto-rows-fr'">
+            {{ $slot }}
+        </div>
+    </div>
+@else
 <div x-data="{ view: (() => { try { return localStorage.getItem(@js($storageKey)) || @js($default) } catch (e) { return @js($default) } })() }"
      x-init="$watch('view', v => { try { localStorage.setItem(@js($storageKey), v) } catch (e) {} })"
      {{ $attributes }}>
@@ -30,3 +38,4 @@
         {{ $slot }}
     </div>
 </div>
+@endif

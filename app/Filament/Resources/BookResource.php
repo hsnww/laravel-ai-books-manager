@@ -94,6 +94,28 @@ class BookResource extends Resource
                     ->helperText(__('Hidden books do not appear in the library, the home page or the sitemap, and their pages are not found for visitors. Managers still see them.'))
                     ->default(true),
 
+                Forms\Components\Section::make(__('Volumes of one book'))
+                    ->description(__('For a book in several volumes, each volume is added as its own book and linked here. Lists show the first volume only, with stacked covers; each volume page links to the others.'))
+                    ->columns(2)
+                    ->collapsible()
+                    ->schema([
+                        Forms\Components\Select::make('series_id')
+                            ->label(__('Multi-volume book'))
+                            ->relationship('series', 'title')
+                            ->searchable()->preload()
+                            ->createOptionForm([Forms\Components\TextInput::make('title')->label(__('Title'))->required()->maxLength(255)]),
+                        Forms\Components\TextInput::make('volume_number')
+                            ->label(__('Volume number'))
+                            ->numeric()->minValue(1)->maxValue(999),
+                    ]),
+
+                Forms\Components\Toggle::make('featured')
+                    ->label(__('Featured on the home page and the library'))
+                    ->helperText(__('Shown to all visitors above the other books, with a "Featured" mark.'))
+                    ->afterStateHydrated(fn ($component, $record) => $component->state((bool) $record?->featured_at))
+                    ->dehydrated(false)
+                    ->saveRelationshipsUsing(fn ($record, $state) => $record->update(['featured_at' => $state ? ($record->featured_at ?? now()) : null])),
+
                 Forms\Components\Section::make(__('Publishing rights'))
                     ->description(__('Protected books publish only summaries, key points, articles and book information. The full text stays visible to book managers only.'))
                     ->columnSpanFull()
@@ -104,7 +126,7 @@ class BookResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['bookInfos', 'categories']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['bookInfos', 'categories', 'series']))
             ->columns([
                 // عنوان الكتاب بلغته الأصلية والعنوان الفرعي تحته (البحث في العناوين بكل اللغات)
                 Tables\Columns\TextColumn::make('book_title')
@@ -128,6 +150,19 @@ class BookResource extends Resource
                     ->searchable()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
+
+                Tables\Columns\TextColumn::make('series.title')
+                    ->label(__('Multi-volume book'))
+                    ->description(fn (Book $record) => $record->volume_number ? __('Volume :n', ['n' => $record->volume_number]) : null)
+                    ->placeholder('—')
+                    ->toggleable(),
+
+                Tables\Columns\IconColumn::make('featured_at')
+                    ->label(__('Featured'))
+                    ->state(fn (Book $record) => $record->featured_at !== null)
+                    ->boolean()->trueIcon('heroicon-s-star')->falseIcon('heroicon-o-star')->trueColor('warning')->falseColor('gray')
+                    ->action(fn (Book $record) => $record->update(['featured_at' => $record->featured_at ? null : now()]))
+                    ->tooltip(__('Click to feature or unfeature')),
 
                 Tables\Columns\TextColumn::make('categories_list')
                     ->label(__('Categories'))
@@ -201,6 +236,18 @@ class BookResource extends Resource
                 Tables\Filters\TernaryFilter::make('is_published')
                     ->label(__('Visible to visitors')),
 
+                Tables\Filters\TernaryFilter::make('featured')
+                    ->label(__('Featured'))
+                    ->queries(true: fn ($q) => $q->whereNotNull('featured_at'), false: fn ($q) => $q->whereNull('featured_at')),
+
+                // لا يظهر في القوائم بعد: بلا غلاف أو بلا معلومات (الكتاب الجديد قبل معالجته الأولى)
+                Tables\Filters\TernaryFilter::make('listed')
+                    ->label(__('Shown in the book lists'))
+                    ->queries(
+                        true: fn ($q) => $q->listed(),
+                        false: fn ($q) => $q->where(fn ($w) => $w->where('is_published', false)->orWhereDoesntHave('bookInfos')->orWhereDoesntHave('covers')),
+                    ),
+
                 Tables\Filters\SelectFilter::make('user_id')
                     ->label('المستخدم')
                     ->relationship('user', 'name'),
@@ -223,7 +270,47 @@ class BookResource extends Resource
                         ->icon('heroicon-o-eye')
                         ->action(fn ($records) => $records->each->update(['is_published' => true]))
                         ->deselectRecordsAfterCompletion(),
+                    Tables\Actions\BulkAction::make('feature')
+                        ->label(__('Feature'))
+                        ->icon('heroicon-o-star')
+                        ->action(fn ($records) => $records->each(fn ($b) => $b->featured_at || $b->update(['featured_at' => now()])))
+                        ->deselectRecordsAfterCompletion(),
+                    Tables\Actions\BulkAction::make('unfeature')
+                        ->label(__('Unfeature'))
+                        ->icon('heroicon-o-x-mark')
+                        ->action(fn ($records) => $records->each->update(['featured_at' => null]))
+                        ->deselectRecordsAfterCompletion(),
                 ]),
+                // أجزاء كتاب واحد: تُربط الكتب المحددة وتُرقَّم
+                Tables\Actions\BulkActionGroup::make([
+                    Tables\Actions\BulkAction::make('groupVolumes')
+                        ->label(__('Link as volumes of one book'))
+                        ->icon('heroicon-o-rectangle-stack')
+                        ->form(fn ($records) => [
+                            Forms\Components\TextInput::make('title')->label(__('Title of the whole book'))->required()->maxLength(255)
+                                ->default(\App\Support\AdminBookInfo::display($records?->first())?->title),
+                            Forms\Components\Radio::make('order')->label(__('Volume numbers follow'))
+                                ->options(['title' => __('The order of their titles (Volume 1, Volume 2…)'), 'added' => __('The order they were added')])
+                                ->default('title')->required(),
+                        ])
+                        ->action(function ($records, array $data) {
+                            $series = \App\Models\BookSeries::create(['title' => $data['title']]);
+                            $records->load('bookInfos');
+                            $ordered = $data['order'] === 'added'
+                                ? $records->sortBy([['created_at', 'asc'], ['id', 'asc']])
+                                : $records->sortBy(fn (Book $b) => \App\Models\BookSeries::sortKey((string) (\App\Support\AdminBookInfo::display($b)?->title ?? $b->book_identify)) . '#' . str_pad((string) $b->id, 10, '0', STR_PAD_LEFT));
+                            $ordered->values()->each(fn (Book $b, $i) => $b->update(['series_id' => $series->id, 'volume_number' => $i + 1]));
+                            \Filament\Notifications\Notification::make()->success()
+                                ->title(__(':n volumes linked as «:title». Check the numbers in the Volume column.', ['n' => $ordered->count(), 'title' => $series->title]))->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    Tables\Actions\BulkAction::make('ungroupVolumes')
+                        ->label(__('Unlink from the multi-volume book'))
+                        ->icon('heroicon-o-scissors')
+                        ->requiresConfirmation()
+                        ->action(fn ($records) => $records->each->update(['series_id' => null, 'volume_number' => null]))
+                        ->deselectRecordsAfterCompletion(),
+                ])->label(__('Volumes')),
             ]);
     }
 

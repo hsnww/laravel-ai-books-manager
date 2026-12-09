@@ -108,6 +108,18 @@
             @endif
         </div>
 
+        {{-- كتب مختارة ثبّتها المدير لكل الزوار: أعلى الصفحة الأولى، شبكة دائمًا --}}
+        @if ($featured->isNotEmpty())
+            <section class="mb-8">
+                <h3 class="text-lg font-semibold text-gray-900 mb-3"><i class="fas fa-star text-amber-500 me-1.5"></i>{{ __('Featured books') }}</h3>
+                <x-books-grid default="grid" key="featured" :toggle="false">
+                    @foreach ($featured as $card)
+                        <x-book-card :card="$card" />
+                    @endforeach
+                </x-books-grid>
+            </section>
+        @endif
+
         {{-- الكتب المثبتة للمستخدم: وصول سريع أعلى الصفحة الأولى --}}
         @if ($pinned->isNotEmpty())
             <section class="mb-8">

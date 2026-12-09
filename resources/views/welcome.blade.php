@@ -79,6 +79,20 @@
             </div>
         </div>
 
+        {{-- كتب مختارة ثبّتها المدير لكل الزوار: شبكة دائمًا --}}
+        @if ($featured->isNotEmpty())
+            <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 mb-8">
+                <h3 class="text-2xl font-bold text-gray-900 dark:text-white mb-4">
+                    <i class="fas fa-star text-amber-500 me-2"></i>{{ __('Featured books') }}
+                </h3>
+                <x-books-grid default="grid" key="featured" :toggle="false">
+                    @foreach ($featured as $card)
+                        <x-book-card :card="$card" />
+                    @endforeach
+                </x-books-grid>
+            </div>
+        @endif
+
         {{-- كتبي المثبتة: وصول سريع للكتب التي يعمل عليها المستخدم كثيرًا --}}
         @if ($pinned->isNotEmpty())
             <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 mb-8">

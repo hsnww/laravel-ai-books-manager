@@ -55,7 +55,9 @@ class SiteReaderPagesTest extends TestCase
 
     public function test_book_cards_link_to_the_language_page_and_lists_declare_canonical(): void
     {
-        $this->book('direct', true, 2);
+        $book = $this->book('direct', true, 2);
+        // الكتاب يظهر في القوائم حين تكون له معلومات وغلاف
+        \App\Models\BookCover::create(['book_id' => Book::where('book_identify', 'direct')->value('id'), 'language' => 'Arabic', 'design' => [], 'path' => 'covers/direct.png', 'source' => 'free']);
         $direct = route('books.site.home', ['direct', 'arabic']);
 
         // البطاقة تشير إلى صفحة اللغة مباشرة لا إلى /books/direct (تحويل مؤقت لا تفهرسه Google)
@@ -126,5 +128,23 @@ class SiteReaderPagesTest extends TestCase
         $this->book('native', true, 1);
         $this->get(route('books.site.home', ['bookIdentify' => 'native', 'lang' => 'arabic']))->assertOk()
             ->assertSee('الأصل باللغة العربية');
+    }
+
+    public function test_each_volume_page_links_to_the_other_volumes(): void
+    {
+        $series = \App\Models\BookSeries::create(['title' => 'كتاب في جزأين']);
+        $one = $this->book('vol1', true, 1);
+        $two = $this->book('vol2', true, 1);
+        $hidden = $this->book('vol3', false, 1);
+        foreach ([[$one, 1], [$two, 2], [$hidden, 3]] as [$b, $n]) {
+            $b->update(['series_id' => $series->id, 'volume_number' => $n]);
+        }
+
+        $page = $this->get(route('books.site.home', ['vol2', 'arabic']))->assertOk();
+        $page->assertSee(__('This book has :n volumes', ['n' => 2]))
+            ->assertSee('href="' . route('books.show', 'vol1') . '"', false)
+            ->assertDontSee(route('books.show', 'vol3'), false)
+            ->assertSee('aria-current="page">2<', false);
+
     }
 }

@@ -30,7 +30,8 @@ class HomeController extends Controller
      */
     public function index()
     {
-        $books = Book::with(['bookInfos', 'user'])->published() // المخفي لا يظهر للزوار
+        // المخفي، والجديد بلا غلاف أو معلومات، لا يظهر؛ والكتاب متعدد الأجزاء ببطاقة واحدة
+        $books = Book::with(['bookInfos', 'user'])->listed()->oneCardPerSeries()
             ->orderByDesc('created_at')
             ->orderByDesc('id') // كتب أُضيفت في اللحظة نفسها
             ->take(self::HOME_BOOKS)
@@ -56,7 +57,9 @@ class HomeController extends Controller
             )
             : collect();
 
-        return view('welcome', compact('books', 'cards', 'totals', 'pinned'));
+        $featured = $this->featured();
+
+        return view('welcome', compact('books', 'cards', 'totals', 'pinned', 'featured'));
     }
 
     /**
@@ -70,12 +73,14 @@ class HomeController extends Controller
         $search = trim(mb_substr((string) $request->query('q', ''), 0, 100));
         $category = \App\Models\Category::where('slug', (string) $request->query('category'))->first();
 
-        $books = Book::with(['bookInfos', 'user'])->published() // المخفي لا يظهر للزوار
+        $books = Book::with(['bookInfos', 'user'])->listed() // المخفي، والجديد بلا غلاف أو معلومات، لا يظهر
             ->when($search !== '', fn ($q) => $q->whereHas('bookInfos', fn ($i) => $i
                 ->where('title', 'like', '%' . addcslashes($search, '%_\\') . '%')
                 ->orWhere('subtitle', 'like', '%' . addcslashes($search, '%_\\') . '%')
                 ->orWhere('author', 'like', '%' . addcslashes($search, '%_\\') . '%')))
             ->when($category, fn ($q) => $q->whereHas('categories', fn ($c) => $c->where('categories.id', $category->id)))
+            // بطاقة واحدة لكل كتاب متعدد الأجزاء، إلا عند البحث (قد يُبحث عن جزء بعينه)
+            ->when($search === '', fn ($q) => $q->oneCardPerSeries())
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate(self::BOOKS_PER_PAGE)
@@ -92,7 +97,7 @@ class HomeController extends Controller
         // التصنيفات وعدد الكتب الظاهرة في كل منها (لشريط التصفية)
         // تُعرض التصنيفات التي فيها كتب ظاهرة فقط (والمختار حاليًا وإن فرغ، ليمكن إلغاؤه)
         $categories = \App\Models\Category::ordered()
-            ->withCount(['books' => fn ($q) => $q->where('is_published', true)])->get()
+            ->withCount(['books' => fn ($q) => $q->listed()])->get()
             ->filter(fn ($c) => $c->books_count > 0 || $category?->is($c))
             ->values();
 
@@ -109,6 +114,21 @@ class HomeController extends Controller
             );
         }
 
-        return view('books.index', compact('books', 'cards', 'categories', 'category', 'search', 'pinned'));
+        // المثبتة من الإدارة: أعلى الصفحة الأولى، ما لم يكن الزائر يبحث أو يصفّي
+        $featured = $search === '' && ! $category && $books->currentPage() === 1 ? $this->featured() : collect();
+
+        return view('books.index', compact('books', 'cards', 'categories', 'category', 'search', 'pinned', 'featured'));
+    }
+
+    /** الكتب التي ثبّتها المدير لكل الزوار (الأحدث تثبيتًا أولًا)؛ جزء من كتاب متعدد الأجزاء يظهر بجزئه الأول */
+    private function featured(): \Illuminate\Support\Collection
+    {
+        $books = Book::with(['bookInfos', 'user'])->listed()->whereNotNull('featured_at')
+            ->orderByDesc('featured_at')->orderByDesc('id')->get();
+        $heads = Book::with(['bookInfos', 'user'])->listed()->whereIn('series_id', $books->pluck('series_id')->filter()->unique())
+            ->oneCardPerSeries()->get()->keyBy('series_id');
+        $books = $books->map(fn (Book $b) => $b->series_id ? ($heads[$b->series_id] ?? $b) : $b)->unique('id')->values();
+
+        return $this->site->cards($books, App::getLocale());
     }
 } 

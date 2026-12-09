@@ -36,6 +36,9 @@ class Book extends Model
         'rights_confirmed_by',
         'rights_confirmed_at',
         'is_published',
+        'series_id',
+        'volume_number',
+        'featured_at',
     ];
 
     protected static function booted(): void
@@ -54,6 +57,49 @@ class Book extends Model
         return $query->where('is_published', true);
     }
 
+    /**
+     * يظهر في قوائم الكتب (الرئيسية والمكتبة): منشور، وله معلومات وغلاف.
+     * الكتاب الجديد لا يظهر بلا غلاف حتى تكتمل معالجته الأولى (رابطه المباشر يعمل).
+     */
+    public function scopeListed($query)
+    {
+        return $query->published()->whereHas('bookInfos')->whereHas('covers');
+    }
+
+    public function isListed(): bool
+    {
+        return $this->is_published && $this->bookInfos()->exists() && $this->covers()->exists();
+    }
+
+    /**
+     * بطاقة واحدة لكل كتاب متعدد الأجزاء: يبقى من كل سلسلة أصغر أجزائها رقمًا في نتيجة الاستعلام نفسه
+     * (فلو كان الجزء الأول مخفيًا ظهر الثاني). يُستدعى قبل الترتيب.
+     */
+    public function scopeOneCardPerSeries($query)
+    {
+        $heads = (clone $query)->toBase()->whereNotNull('books.series_id')
+            ->reorder()->orderByRaw('books.volume_number IS NULL')->orderBy('books.volume_number')->orderBy('books.id')
+            ->get(['books.id', 'books.series_id'])->unique('series_id')->pluck('id');
+
+        return $query->where(fn ($q) => $q->whereNull('books.series_id')->orWhereIn('books.id', $heads));
+    }
+
+    public function series(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(BookSeries::class, 'series_id');
+    }
+
+    /** أجزاء الكتاب نفسه المنشورة بترتيبها (فيها هذا الجزء) */
+    public function volumes(): \Illuminate\Support\Collection
+    {
+        if (! $this->series_id) {
+            return collect();
+        }
+
+        return self::published()->where('series_id', $this->series_id)
+            ->orderByRaw('volume_number IS NULL')->orderBy('volume_number')->orderBy('id')->get();
+    }
+
     /** يراه الزائر الحالي؟ (المخفي يراه من يدير الكتب فقط) */
     public function visibleToViewer(): bool
     {
@@ -62,6 +108,8 @@ class Book extends Model
 
     protected $casts = [
         'is_published' => 'boolean',
+        'featured_at' => 'datetime',
+        'volume_number' => 'integer',
         'extraction_time' => 'float',
         'file_size' => 'integer',
         'pages_count' => 'integer',
