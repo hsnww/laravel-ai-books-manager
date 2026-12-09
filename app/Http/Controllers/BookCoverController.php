@@ -40,6 +40,10 @@ class BookCoverController extends Controller
             // النموذج المحلي: مضبوط، وعبر المرحّل يلزم أن يكون جهاز المعالجة متصلًا
             'localReady' => LocalAiRelay::mode() !== null,
             'localOnline' => LocalAiRelay::mode() !== 'relay' || app(LocalAiRelay::class)->isOnline(),
+            // المظهر الاختياري
+            'fonts' => collect(\App\Services\Covers\CoverFonts::all())->map(fn ($f) => ['label' => $f['label'], 'family' => $f['family'], 'arabic' => in_array('arabic', $f['scripts'], true)]),
+            'fontsCss' => \App\Services\Covers\CoverFonts::previewCss(),
+            'backgrounds' => \App\Services\Covers\CoverRenderer::BACKGROUNDS,
         ]);
     }
 
@@ -52,7 +56,7 @@ class BookCoverController extends Controller
             'source' => ['required', Rule::in(['local', 'claude', 'gemini', 'free'])],
             'part' => ['nullable', 'string', 'max:40'],
             'note' => ['nullable', 'string', 'max:300'],
-        ]);
+        ] + self::styleRules());
 
         if ($data['source'] === 'claude' && ! config('services.anthropic.api_key')) {
             return response()->json(['message' => __('ANTHROPIC_API_KEY is not set')], 422);
@@ -65,12 +69,45 @@ class BookCoverController extends Controller
         }
 
         try {
-            $cover = $this->covers->generate($book, $data['language'], $data['source'], $data['part'] ?? null, $data['note'] ?? null);
+            $cover = $this->covers->generate($book, $data['language'], $data['source'], $data['part'] ?? null, $data['note'] ?? null, $data['style'] ?? []);
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
         return response()->json(['cover' => $this->present($cover)]);
+    }
+
+    /** مظهر جديد لغلاف موجود (بلا إعادة تصميم) */
+    public function restyle(Request $request, string $bookIdentify, int $cover): JsonResponse
+    {
+        $book = $this->book($bookIdentify);
+        $data = $request->validate(self::styleRules());
+
+        try {
+            $updated = $this->covers->restyle($book->covers()->findOrFail($cover), $data['style'] ?? []);
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['cover' => $this->present($updated)]);
+    }
+
+    /** المظهر الاختياري: كل قيمة فارغة = تلقائي */
+    private static function styleRules(): array
+    {
+        $fonts = array_keys(\App\Services\Covers\CoverFonts::all());
+
+        return [
+            'style' => ['nullable', 'array'],
+            'style.background' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'style.title_font' => ['nullable', Rule::in($fonts)],
+            'style.title_size' => ['nullable', 'integer', 'between:24,72'],
+            'style.body_font' => ['nullable', Rule::in($fonts)],
+            'style.body_size' => ['nullable', 'integer', 'between:70,150'],
+            'style.frame' => ['nullable', Rule::in(\App\Services\Covers\CoverRenderer::FRAMES)],
+            'style.frame_width' => ['nullable', 'integer', 'between:1,10'],
+            'style.frame_inset' => ['nullable', 'integer', 'between:6,48'],
+        ];
     }
 
     public function destroy(string $bookIdentify, int $cover): JsonResponse
@@ -91,6 +128,7 @@ class BookCoverController extends Controller
             'source' => $c->source,
             'cost' => ! in_array($c->source, ['free', 'local'], true) ? number_format($c->cost() * 100, 2) : null,
             'title' => $c->design['title'] ?? '',
+            'style' => \App\Services\Covers\CoverRenderer::normalizeStyle((array) ($c->design['style'] ?? [])),
             'alt' => $c->alt(),
             'updated' => $c->updated_at?->diffForHumans(),
         ];

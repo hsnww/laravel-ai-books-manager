@@ -27,7 +27,7 @@ class CoverService
     /**
      * @param  'local'|'claude'|'gemini'|'free'  $source
      */
-    public function generate(Book $book, string $language, string $source, ?string $part = null, ?string $note = null): BookCover
+    public function generate(Book $book, string $language, string $source, ?string $part = null, ?string $note = null, array $style = []): BookCover
     {
         $info = $this->site->info($book, $language);
         $own = $this->site->normalizeLanguage($book->book_language) ?? 'Arabic';
@@ -62,6 +62,9 @@ class CoverService
             ];
         }
 
+        // مظهر اختاره المدير (لون الخلفية والخطوط والإطار) يتقدم على اختيار المصمم
+        $design['style'] = $style;
+
         $existing = BookCover::where('book_id', $book->id)->where('language', $language)->first();
 
         return $this->save($book, $language, $design, $existing, ['source' => $source] + $usage);
@@ -76,6 +79,15 @@ class CoverService
         $book = $cover->book()->firstOrFail();
 
         return $this->save($book, $cover->language, array_replace_recursive($cover->design, $changes), $cover, []);
+    }
+
+    /** تغيير مظهر غلاف محفوظ (الخلفية والخطوط والإطار) بلا إعادة تصميم ولا تكلفة */
+    public function restyle(BookCover $cover, array $style): BookCover
+    {
+        $design = $cover->design;
+        $design['style'] = $style;
+
+        return $this->save($cover->book()->firstOrFail(), $cover->language, $design, $cover, []);
     }
 
     /** يرسم PNG باسم وصفي ونسخة WebP، ويحذف ملفات الاسم القديم إن تغيّر */

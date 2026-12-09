@@ -18,6 +18,15 @@ class CoverRenderer
 
     public const LAYOUTS = ['frame', 'band', 'panel'];
 
+    /** أشكال الإطار التي يختارها المدير ('auto' = إطار التخطيط نفسه) */
+    public const FRAMES = ['auto', 'none', 'single', 'double', 'rounded', 'corners'];
+
+    /** ألوان خلفية جاهزة (لوحة بسيطة في صفحة الأغلفة) */
+    public const BACKGROUNDS = [
+        '#1e3a5f', '#10243f', '#2b2d5c', '#0f5c63', '#1f4d3a', '#4b5320', '#6b1d2a', '#a0482e',
+        '#4a2545', '#34495e', '#1c1c1e', '#5c4033', '#e8dcc4', '#f4efe1', '#ffffff', '#dfe7ec',
+    ];
+
     private const W = BookCover::WIDTH;
 
     private const H = BookCover::HEIGHT;
@@ -64,9 +73,26 @@ class CoverRenderer
     public function svg(array $design): string
     {
         $d = self::normalize($design);
+        $style = $d['style'];
+        // لون خلفية اختاره المدير: يحل محل خلفية التصميم (والتدرج منه أغمق قليلًا)؛ ألوان النص تُعدَّل للتباين تلقائيًا
+        if ($style['background']) {
+            $d['palette']['background'] = $style['background'];
+            $d['palette']['background2'] = $this->shade($style['background'], $this->luminance($style['background']) > 0.5 ? -0.08 : -0.22);
+        }
         $p = $d['palette'];
         $script = $this->script($d['title'] . ' ' . $d['author']);
         [$titleFont, $titleFile, $bodyFont, $bodyFile] = self::FONTS[$script];
+        // خطوط اختارها المدير (إن كانت تدعم كتابة الغلاف)
+        if ($font = CoverFonts::for($style['title_font'], $script)) {
+            [$titleFont, $titleFile] = [$font['family'], $font['bold']];
+        }
+        if ($font = CoverFonts::for($style['body_font'], $script)) {
+            [$bodyFont, $bodyFile] = [$font['family'], $font['regular']];
+        }
+        // أحجام: العنوان أكبر حجم يُبدأ منه (ويصغر تلقائيًا ليتسع)، والوصف نسبة من أحجامه الافتراضية
+        $titleMax = $style['title_size'] ?? 46;
+        $k = ($style['body_size'] ?? 100) / 100;
+        $sz = fn (float $base) => (int) round($base * $k);
         $rtl = $script === 'arabic';
         $cjk = in_array($script, ['zh', 'ja', 'ko'], true);
 
@@ -82,32 +108,46 @@ class CoverRenderer
         $accentInk = $this->contrast($p['accent'], $surface) >= 3 ? $p['accent'] : $ink;
         $authorInk = $this->readable($p['text'], $d['layout'] === 'frame' ? $surface : $p['background']);
 
-        // كتل النص المكدسة عموديًا في وسط المنطقة: [النوع، الارتفاع، المحتوى]
-        $blocks = [];
-        if ($d['category'] !== '') {
-            $blocks[] = ['category', 30, $d['category']];
+        // كتل النص المكدسة عموديًا في وسط المنطقة: [النوع، الارتفاع، المحتوى].
+        // إن لم تتسع (خط كبير اختاره المدير) يصغر العنوان ثم الوصف حتى تتسع، فلا يتداخل النص مع اسم المؤلف.
+        for ($attempt = 0; $attempt < 20; $attempt++) {
+            $sz = fn (float $base) => (int) round($base * $k);
+            $blocks = [];
+            if ($d['category'] !== '') {
+                $blocks[] = ['category', 16 + $sz(14), $d['category']];
+            }
+
+            [$titleSize, $titleLines] = $this->fit($d['title'], $titleFile, $maxWidth, 4, $titleMax, min(24, $titleMax), $cjk);
+            $blocks[] = ['title', count($titleLines) * $titleSize * 1.28, [$titleSize, $titleLines]];
+
+            if ($d['subtitle'] !== '') {
+                [$subSize, $subLines] = $this->fit($d['subtitle'], $bodyFile, $maxWidth, 2, $sz(18), $sz(14), $cjk);
+                $blocks[] = ['subtitle', 8 + count($subLines) * $subSize * 1.4, [$subSize, $subLines]];
+            }
+
+            $blocks[] = ['divider', 34, null];
+
+            if ($d['part'] !== '') {
+                $blocks[] = ['part', 44, $d['part']];
+            }
+
+            if ($d['tagline'] !== '') {
+                [$tagSize, $tagLines] = $this->fit($d['tagline'], $bodyFile, $maxWidth - 10, 3, $sz(15), $sz(12), $cjk);
+                $blocks[] = ['tagline', 6 + count($tagLines) * $tagSize * 1.5, [$tagSize, $tagLines]];
+            }
+
+            $total = array_sum(array_column($blocks, 1));
+            if ($total <= $bottom - $top - 10) {
+                break;
+            }
+            if ($titleMax > 26) {
+                $titleMax -= 4;
+            } elseif ($k > 0.8) {
+                $k = max(0.8, $k - 0.05);
+            } else {
+                break;
+            }
         }
-
-        [$titleSize, $titleLines] = $this->fit($d['title'], $titleFile, $maxWidth, 4, 46, 24, $cjk);
-        $blocks[] = ['title', count($titleLines) * $titleSize * 1.28, [$titleSize, $titleLines]];
-
-        if ($d['subtitle'] !== '') {
-            [$subSize, $subLines] = $this->fit($d['subtitle'], $bodyFile, $maxWidth, 2, 18, 14, $cjk);
-            $blocks[] = ['subtitle', 8 + count($subLines) * $subSize * 1.4, [$subSize, $subLines]];
-        }
-
-        $blocks[] = ['divider', 34, null];
-
-        if ($d['part'] !== '') {
-            $blocks[] = ['part', 44, $d['part']];
-        }
-
-        if ($d['tagline'] !== '') {
-            [$tagSize, $tagLines] = $this->fit($d['tagline'], $bodyFile, $maxWidth - 10, 3, 15, 12, $cjk);
-            $blocks[] = ['tagline', 6 + count($tagLines) * $tagSize * 1.5, [$tagSize, $tagLines]];
-        }
-
-        $total = array_sum(array_column($blocks, 1));
         $y = $top + max(10, ($bottom - $top - $total) / 2);
 
         $dir = $rtl ? ' direction="rtl"' : '';
@@ -117,7 +157,7 @@ class CoverRenderer
         foreach ($blocks as [$type, $height, $content]) {
             switch ($type) {
                 case 'category':
-                    $text .= $this->line($cx, $y + 18, $content, $bodyFont, 14, $accentInk, $dir, '600', $rtl || $cjk ? 0 : 2);
+                    $text .= $this->line($cx, $y + 4 + $sz(14), $content, $bodyFont, $sz(14), $accentInk, $dir, '600', $rtl || $cjk ? 0 : 2);
                     break;
 
                 case 'title':
@@ -161,7 +201,7 @@ class CoverRenderer
 
         // المؤلف أسفل الغلاف
         if ($d['author'] !== '') {
-            [$aSize, $aLines] = $this->fit($d['author'], $bodyFile, 320, 2, 20, 14, $cjk);
+            [$aSize, $aLines] = $this->fit($d['author'], $bodyFile, 320, 2, $sz(20), $sz(14), $cjk);
             $ay = $d['layout'] === 'frame' ? 540 : 538;
             $ay -= (count($aLines) - 1) * $aSize * 0.65;
             foreach ($aLines as $i => $l) {
@@ -194,6 +234,31 @@ class CoverRenderer
             'palette' => $palette,
             'pattern' => in_array($d['pattern'] ?? null, self::PATTERNS, true) ? $d['pattern'] : 'geometric',
             'layout' => in_array($d['layout'] ?? null, self::LAYOUTS, true) ? $d['layout'] : 'frame',
+            'style' => self::normalizeStyle((array) ($d['style'] ?? [])),
+        ];
+    }
+
+    /**
+     * مظهر اختاره المدير، يتقدم على تصميم النموذج: لون الخلفية، وخط العنوان وحجمه، وخط الوصف وحجمه، وشكل الإطار وسمكه وبعده عن الحافة.
+     * القيمة الفارغة = تلقائي.
+     *
+     * @return array{background: ?string, title_font: ?string, title_size: ?int, body_font: ?string, body_size: ?int, frame: string, frame_width: int, frame_inset: int}
+     */
+    public static function normalizeStyle(array $s): array
+    {
+        $hex = strtolower(trim((string) ($s['background'] ?? '')));
+        $int = fn ($v, int $min, int $max) => is_numeric($v) && (int) $v > 0 ? max($min, min($max, (int) $v)) : null;
+        $font = fn ($v) => is_string($v) && array_key_exists($v, CoverFonts::all()) ? $v : null;
+
+        return [
+            'background' => preg_match('/^#[0-9a-f]{6}$/', $hex) ? $hex : null,
+            'title_font' => $font($s['title_font'] ?? null),
+            'title_size' => $int($s['title_size'] ?? null, 24, 72),
+            'body_font' => $font($s['body_font'] ?? null),
+            'body_size' => $int($s['body_size'] ?? null, 70, 150),
+            'frame' => in_array($s['frame'] ?? null, self::FRAMES, true) ? $s['frame'] : 'auto',
+            'frame_width' => $int($s['frame_width'] ?? null, 1, 10) ?? 2,
+            'frame_inset' => $int($s['frame_inset'] ?? null, 6, 48) ?? 18,
         ];
     }
 
@@ -207,7 +272,8 @@ class CoverRenderer
         $w = self::W;
         $h = self::H;
 
-        $layout = match ($d['layout']) {
+        $style = $d['style'];
+        $layout = match ($style['frame'] === 'auto' ? $d['layout'] : $d['layout'] . ':custom') {
             // شريط عريض في الوسط يحمل العنوان، والزخرفة فوقه وتحته
             'band' => sprintf(
                 '<rect width="%1$d" height="%2$d" fill="url(#pat)" opacity="0.22"/>'
@@ -221,6 +287,16 @@ class CoverRenderer
                 . '<rect x="36" y="58" width="328" height="424" rx="6" fill="%3$s"/>'
                 . '<rect x="44" y="66" width="312" height="408" rx="3" fill="none" stroke="%4$s" stroke-width="1.2"/>',
                 $w, $h, $p['panel'], $p['accent']
+            ),
+            // إطار اختاره المدير بدل الإطار المزدوج الافتراضي
+            'frame:custom' => sprintf('<rect width="%d" height="%d" fill="url(#pat)" opacity="0.12"/>', $w, $h),
+            'band:custom' => sprintf(
+                '<rect width="%1$d" height="%2$d" fill="url(#pat)" opacity="0.22"/><rect x="0" y="150" width="%1$d" height="300" fill="%3$s"/>',
+                $w, $h, $p['panel']
+            ),
+            'panel:custom' => sprintf(
+                '<rect width="%1$d" height="%2$d" fill="url(#pat)" opacity="0.2"/><rect x="36" y="58" width="328" height="424" rx="6" fill="%3$s"/>',
+                $w, $h, $p['panel']
             ),
             // إطار مزدوج وزخرفة خفيفة على كامل الغلاف
             default => sprintf(
@@ -240,8 +316,56 @@ class CoverRenderer
             . '</defs>'
             . sprintf('<rect width="%d" height="%d" fill="url(#bg)"/>', $w, $h)
             . $layout
+            . $this->frame($style, $p['accent'])
             . $text
             . '</svg>';
+    }
+
+    /** إطار اختاره المدير حول الغلاف كله: الشكل والسمك والبعد عن الحافة */
+    private function frame(array $style, string $color): string
+    {
+        $t = $style['frame_width'];
+        $i = $style['frame_inset'] + $t / 2;
+        [$w, $h] = [self::W - 2 * $i, self::H - 2 * $i];
+        $rect = fn (float $x, float $y, float $rw, float $rh, float $sw, float $rx = 0) => sprintf(
+            '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%.1f" fill="none" stroke="%s" stroke-width="%.1f"/>', $x, $y, $rw, $rh, $rx, $color, $sw);
+
+        switch ($style['frame']) {
+            case 'single':
+                return $rect($i, $i, $w, $h, $t);
+            case 'rounded':
+                return $rect($i, $i, $w, $h, $t, 16 + $t);
+            case 'double':
+                $gap = 4 + $t * 1.5;
+                $thin = max(0.8, $t * 0.4);
+
+                return $rect($i, $i, $w, $h, $t) . $rect($i + $gap, $i + $gap, $w - 2 * $gap, $h - 2 * $gap, $thin);
+            case 'corners':
+                // زوايا مزخرفة: خطوط على شكل L في الأركان، ومعيّن صغير في منتصف الأعلى والأسفل
+                $len = 46 + $t * 3;
+                $paths = '';
+                foreach ([[$i, $i, 1, 1], [self::W - $i, $i, -1, 1], [$i, self::H - $i, 1, -1], [self::W - $i, self::H - $i, -1, -1]] as [$x, $y, $dx, $dy]) {
+                    $paths .= sprintf('M %.1f %.1f L %.1f %.1f L %.1f %.1f ', $x + $dx * $len, $y, $x, $y, $x, $y + $dy * $len);
+                    $paths .= sprintf('M %.1f %.1f L %.1f %.1f L %.1f %.1f ', $x + $dx * ($len - 14), $y + $dy * 8, $x + $dx * 8, $y + $dy * 8, $x + $dx * 8, $y + $dy * ($len - 14));
+                }
+                $mid = self::W / 2;
+                $r = 5 + $t;
+
+                return sprintf('<path d="%s" fill="none" stroke="%s" stroke-width="%.1f" stroke-linecap="square"/>', trim($paths), $color, $t)
+                    . sprintf('<path d="M %1$.1f %2$.1f l %3$.1f %3$.1f l -%3$.1f %3$.1f l -%3$.1f -%3$.1f z M %1$.1f %4$.1f l %3$.1f -%3$.1f l -%3$.1f -%3$.1f l -%3$.1f %3$.1f z" fill="%5$s"/>',
+                        $mid, $i - $r, $r, self::H - $i + $r, $color);
+            default: // auto أو none
+                return '';
+        }
+    }
+
+    /** لون أفتح (موجب) أو أغمق (سالب) بنسبة */
+    private function shade(string $hex, float $amount): string
+    {
+        $rgb = sscanf($hex, '#%02x%02x%02x');
+        $rgb = array_map(fn ($c) => (int) round($amount < 0 ? $c * (1 + $amount) : $c + (255 - $c) * $amount), $rgb);
+
+        return vsprintf('#%02x%02x%02x', array_map(fn ($c) => max(0, min(255, $c)), $rgb));
     }
 
     private function pattern(string $type, string $color): string

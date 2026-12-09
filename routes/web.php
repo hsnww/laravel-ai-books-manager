@@ -79,6 +79,7 @@ Route::prefix('book-covers')->middleware(['auth', 'can:manage-books'])->controll
     Route::get('/{bookIdentify}', 'show')->name('book-covers.show');
     Route::post('/{bookIdentify}', 'store')->name('book-covers.store');
     Route::delete('/{bookIdentify}/{cover}', 'destroy')->whereNumber('cover')->name('book-covers.destroy');
+    Route::patch('/{bookIdentify}/{cover}', 'restyle')->whereNumber('cover')->name('book-covers.restyle');
 });
 
 // سلاسل تغريدات X (أداة تسويق لمن يدير الكتب)

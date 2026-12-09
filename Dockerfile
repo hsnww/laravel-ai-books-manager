@@ -41,6 +41,10 @@ RUN apt-get update \
     && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
 
+# خطوط Google يختارها المدير لعنوان الغلاف ووصفه (رخصة OFL، ملفاتها في المستودع فلا تحتاج الشبكة)
+COPY resources/fonts/cover /usr/share/fonts/truetype/nibras-cover
+RUN fc-cache -f
+
 # نماذج Tesseract الأدق (tessdata_best) للقارئ المجاني: أدق بوضوح من نماذج الحزمة السريعة
 ADD --chmod=644 https://github.com/tesseract-ocr/tessdata_best/raw/main/ara.traineddata /usr/share/tesseract-ocr/best/ara.traineddata
 ADD --chmod=644 https://github.com/tesseract-ocr/tessdata_best/raw/main/eng.traineddata /usr/share/tesseract-ocr/best/eng.traineddata
