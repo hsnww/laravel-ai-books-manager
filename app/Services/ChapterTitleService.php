@@ -11,8 +11,20 @@ use RuntimeException;
  */
 class ChapterTitleService
 {
-    /** عدد الفصول في كل طلب للنموذج */
-    private const BATCH = 60;
+    /** عدد الفصول في كل طلب (Gemini وClaude): دفعة كبيرة قد تبلغ سقف المخرج مع توكنات التفكير */
+    private const BATCH = 40;
+
+    /** النموذج المحلي: دفعات صغيرة، فهو قد يدخل في تكرار أو يخترع فصولًا في الأجوبة الطويلة */
+    private const LOCAL_BATCH = 10;
+
+    /** أقصى انتظار (ثوانٍ) لجهاز المعالجة عبر المرحّل لكل دفعة */
+    private const LOCAL_WAIT = 240;
+
+    /** حد زمني للعملية كلها (ثوانٍ): بعده نعيد ما تم ويبقى الباقي بعناوينه الحالية */
+    private const TIME_LIMIT = 600;
+
+    /** عدد الفصول التي لم يُقترح لها عنوان في آخر عملية (دفعات فشلت) */
+    public int $missing = 0;
 
     /** طول المقتطف المرسل من بداية كل فصل */
     private const EXCERPT = 600;
@@ -72,6 +84,8 @@ class ChapterTitleService
     private function titles(array $items, string $language, ?string $provider): array
     {
         $this->ai->useProvider($provider);
+        $local = $provider === 'local';
+        $deadline = microtime(true) + self::TIME_LIMIT;
 
         foreach ($items as $i => &$item) {
             $item['n'] = $i + 1;
@@ -80,24 +94,118 @@ class ChapterTitleService
 
         $titles = [];
         $previous = null; // آخر عنوان من الدفعة السابقة: سياق للتسلسل (الفصل الثاني ← مشاهده)
-        foreach (array_chunk($items, self::BATCH) as $batch) {
-            $result = $this->ai->complete($this->prompt($batch, $language, $previous));
-            if (! $result['success']) {
-                throw new RuntimeException($result['error']);
+        // خطأ اتصال في منتصف العملية (الجهاز توقف، انتهت المهلة): نُبقي ما تم بدل أن يضيع كله
+        try {
+            foreach (array_chunk($items, $local ? self::LOCAL_BATCH : self::BATCH) as $batch) {
+                if (microtime(true) > $deadline) {
+                    break;
+                }
+                // جواب مقطوع أو غير مقروء: نقسم الدفعة نصفين ونعيد مرة واحدة، فلا تُفشل دفعةٌ العمليةَ كلها
+                $byNumber = $this->batch($batch, $language, $previous, $local);
+                if ($byNumber === null && count($batch) > 1) {
+                    $byNumber = [];
+                    foreach (array_chunk($batch, (int) ceil(count($batch) / 2)) as $half) {
+                        $byNumber += $this->batch($half, $language, $previous, $local) ?? [];
+                    }
+                }
+                foreach ($batch as $item) {
+                    if (isset($byNumber[$item['n']])) {
+                        $titles[$item['key']] = $byNumber[$item['n']];
+                    }
+                }
+                $last = end($batch);
+                $previous = $titles[$last['key']] ?? $last['current'];
             }
 
-            $byNumber = $this->parse($result['text']);
-            foreach ($batch as $item) {
-                $title = $byNumber[$item['n']] ?? null;
-                if ($title !== null) {
-                    $titles[$item['key']] = $title;
+            // جولة أخيرة للفصول التي لم يُجب عنها (النموذج تخطاها أو فشلت دفعتها)، بدفعات صغيرة
+            $rest = array_values(array_filter($items, fn ($i) => ! isset($titles[$i['key']])));
+            foreach (array_chunk($rest, 5) as $batch) {
+                if (count($rest) === count($items) || microtime(true) > $deadline) {
+                    break; // لم ينجح شيء (عطل عام) أو انتهى الوقت
+                }
+                foreach ($this->batch($batch, $language, null, $local) ?? [] as $n => $title) {
+                    $titles[$items[$n - 1]['key']] = $title;
                 }
             }
-            $last = end($batch);
-            $previous = $titles[$last['key']] ?? $last['current'];
+        } catch (RuntimeException $e) {
+            if ($titles === []) {
+                throw $e;
+            }
+        }
+
+        $this->missing = count($items) - count($titles);
+        if ($titles === [] && $items !== []) {
+            throw new RuntimeException(__('The AI reply could not be read. Try again.'));
         }
 
         return $titles;
+    }
+
+    /**
+     * طلب دفعة واحدة. null: جواب مقطوع أو غير مقروء (يستحق إعادة بدفعة أصغر).
+     * أخطاء الاتصال والإعداد تُرمى، فلا فائدة من الإعادة.
+     *
+     * @return array<int, string>|null رقم العنصر ← العنوان
+     */
+    private function batch(array $batch, string $language, ?string $previous, bool $local): ?array
+    {
+        $prompt = $this->prompt($batch, $language, $previous);
+
+        if ($local) {
+            $result = $this->ai->localJson($prompt, $this->schema($batch), 0.3, 80 * count($batch) + 300, self::LOCAL_WAIT);
+            if (! $result['success']) {
+                if (str_contains($result['error'], 'JSON') || str_contains($result['error'], 'LOCAL_AI_MAX_TOKENS')) {
+                    return null;
+                }
+                throw new RuntimeException($result['error']);
+            }
+            $rows = $result['data']['titles'] ?? null;
+        } else {
+            $result = $this->ai->completeLight($prompt);
+            if (! $result['success']) {
+                if (str_contains($result['error'], 'الحد الأقصى')) {
+                    return null;
+                }
+                throw new RuntimeException($result['error']);
+            }
+            $rows = $this->decode($result['text']);
+        }
+
+        if (! is_array($rows)) {
+            return null;
+        }
+        // نقبل أرقام هذه الدفعة فقط (النموذج قد يخترع عناصر بعدها)
+        $wanted = array_flip(array_column($batch, 'n'));
+
+        return array_intersect_key($this->rows($rows), $wanted);
+    }
+
+    /** مخطط جواب النموذج المحلي لهذه الدفعة: عدد العناصر وطول العنوان محدودان، فلا يدور في تكرار */
+    private function schema(array $batch): array
+    {
+        $numbers = array_column($batch, 'n');
+
+        return [
+            'type' => 'object',
+            'properties' => [
+                'titles' => [
+                    'type' => 'array',
+                    'minItems' => 1,
+                    'maxItems' => count($batch),
+                    'items' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'n' => ['type' => 'integer', 'minimum' => min($numbers), 'maximum' => max($numbers)],
+                            'title' => ['type' => 'string', 'maxLength' => 120],
+                        ],
+                        'required' => ['n', 'title'],
+                        'additionalProperties' => false,
+                    ],
+                ],
+            ],
+            'required' => ['titles'],
+            'additionalProperties' => false,
+        ];
     }
 
     /** بداية نص الفصل بعد سطر عنوانه */
@@ -141,18 +249,20 @@ class ChapterTitleService
         PROMPT;
     }
 
-    /** @return array<int, string> */
-    private function parse(string $text): array
+    /** مصفوفة JSON من جواب نصي (قد تحيط بها أسوار ```json)، أو null */
+    private function decode(string $text): ?array
     {
         $text = trim(preg_replace('/^```(?:json)?\s*|\s*```$/u', '', trim($text)));
         $start = strpos($text, '[');
         $end = strrpos($text, ']');
         $data = ($start !== false && $end !== false) ? json_decode(substr($text, $start, $end - $start + 1), true) : null;
 
-        if (! is_array($data)) {
-            throw new RuntimeException(__('The AI reply could not be read. Try again.'));
-        }
+        return is_array($data) ? $data : null;
+    }
 
+    /** @return array<int, string> */
+    private function rows(array $data): array
+    {
         $titles = [];
         foreach ($data as $row) {
             $title = trim((string) ($row['title'] ?? ''));

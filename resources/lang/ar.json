@@ -1348,5 +1348,9 @@
     "Reset": "إعادة الضبط",
     "Keeps the texts and colours of the cover in this language, changes only the appearance · free": "يبقي نصوص الغلاف بهذه اللغة وألوانه، ويغيّر المظهر فقط · مجانًا",
     "Near the edge": "قريب",
-    "No frame": "بلا إطار"
+    "No frame": "بلا إطار",
+    "Not configured": "غير مضبوط",
+    "Local": "المحلي",
+    "Processing machine is offline: connect it, or choose another assistant": "جهاز المعالجة غير متصل: شغّله، أو اختر مساعدًا آخر",
+    ":count chapters kept their titles (the assistant did not answer for them). Try again for the rest.": ":count فصلًا بقيت بعناوينها (لم يُجب المساعد عنها). أعد المحاولة للباقي."
 }

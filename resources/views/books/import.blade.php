@@ -16,6 +16,8 @@
           'paragraphs' => $paragraphs,
           'storeUrl' => route('book-import.store', $book->book_identify),
           'titlesUrl' => route('book-import.titles', $book->book_identify),
+          'providers' => $titleProviders,
+          'defaultProvider' => $defaultTitleProvider,
           'current' => $current,
           'openingTitle' => __('Opening'),
           'longChapter' => 6000,
@@ -68,8 +70,26 @@
         </div>
 
         <div class="rounded-lg bg-violet-50 ring-1 ring-violet-200 p-2.5 space-y-2">
+            {{-- اختيار المساعد الذكي --}}
+            <div class="grid grid-cols-3 gap-1 rounded-lg bg-white ring-1 ring-violet-200 p-0.5 text-xs">
+                <template x-for="(p, key) in cfg.providers" :key="key">
+                    <button type="button" @click="setProvider(key)" :disabled="!p.ready || naming"
+                            :title="p.ready ? (p.model || p.label) : @js(__('Not configured'))"
+                            :class="provider === key ? 'bg-violet-600 text-white' : 'text-violet-800 hover:bg-violet-50'"
+                            class="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md font-medium truncate disabled:opacity-40 disabled:cursor-not-allowed">
+                        <i class="fas" :class="{ gemini: 'fa-star', claude: 'fa-feather-alt', local: 'fa-desktop' }[key]"></i>
+                        <span class="truncate" x-text="key === 'local' ? @js(__('Local')) : p.label"></span>
+                        <template x-if="p.online !== null">
+                            <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="p.online ? 'bg-green-500' : 'bg-amber-500'"></span>
+                        </template>
+                    </button>
+                </template>
+            </div>
+            <template x-if="provider === 'local' && cfg.providers.local.online === false">
+                <p class="text-xs text-amber-800">{{ __('Processing machine is offline: connect it, or choose another assistant') }}</p>
+            </template>
             <div class="flex items-center gap-2">
-                <button type="button" @click="smartTitles()" :disabled="naming || chapters.length === 0"
+                <button type="button" @click="smartTitles()" :disabled="naming || chapters.length === 0 || !provider"
                         class="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 disabled:opacity-50">
                     <i class="fas" :class="naming ? 'fa-spinner fa-spin' : 'fa-magic'"></i>
                     <span x-text="naming ? @js(__('Reading the chapters...')) : @js(__('Smart chapter titles'))"></span>
@@ -238,6 +258,7 @@
             limit: 0,            // عدد الفقرات المرسومة من القائمة الظاهرة
             saving: false,
             naming: false,
+            provider: null,      // المساعد الذكي المختار لاقتراح العناوين
             namingNote: null,
             beforeNaming: null,  // العناوين قبل الاقتراح الذكي، للتراجع
             result: null,
@@ -245,6 +266,9 @@
             prefix: [],          // مجموع الكلمات التراكمي لحساب حجم كل فصل بسرعة
 
             init() {
+                const ready = Object.keys(cfg.providers).filter(k => cfg.providers[k].ready);
+                const saved = localStorage.getItem('importTitlesProvider');
+                this.provider = ready.includes(saved) ? saved : (ready.includes(cfg.defaultProvider) ? cfg.defaultProvider : (ready[0] ?? null));
                 let total = 0;
                 this.prefix = [0, ...this.paragraphs.map(p => (total += p.w))];
                 // الكتاب مقسّم مسبقًا: نعرض تقسيمه الحالي (ما يعمل عليه المعالج) لا الاقتراح الآلي
@@ -347,6 +371,11 @@
                 });
             },
 
+            setProvider(key) {
+                this.provider = key;
+                localStorage.setItem('importTitlesProvider', key);
+            },
+
             async smartTitles() {
                 this.naming = true;
                 this.error = null;
@@ -355,7 +384,7 @@
                     const res = await fetch(cfg.titlesUrl, {
                         method: 'POST',
                         headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
-                        body: JSON.stringify({ parts: this.chapters.map(c => ({ start: c.start, title: String(c.title ?? '').trim() })) }),
+                        body: JSON.stringify({ provider: this.provider, parts: this.chapters.map(c => ({ start: c.start, title: String(c.title ?? '').trim() })) }),
                     });
                     const data = await res.json().catch(() => ({}));
                     if (!res.ok) throw new Error(data.message || @js(__('Could not get titles.')));
@@ -369,6 +398,7 @@
                     this.beforeNaming = before;
                     this.result = null;
                     this.namingNote = @js(__(':count titles updated by')).replace(':count', changed) + ' ' + data.provider;
+                    if (data.missing > 0) this.namingNote += ' · ' + @js(__(':count chapters kept their titles (the assistant did not answer for them). Try again for the rest.')).replace(':count', data.missing);
                 } catch (e) {
                     this.error = e.message;
                 } finally {

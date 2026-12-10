@@ -7,6 +7,7 @@ use App\Services\AiProcessorService;
 use App\Services\BookSiteService;
 use App\Services\ChapterFilesService;
 use App\Services\ChapterTitleService;
+use App\Services\LocalAiRelay;
 use App\Services\TextImportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class BookImportController extends Controller
     {
     }
 
-    public function show(string $bookIdentify, BookSiteService $site): View
+    public function show(string $bookIdentify, BookSiteService $site, AiProcessorService $ai): View
     {
         $book = $this->book($bookIdentify);
         $path = $this->source($book);
@@ -59,6 +60,8 @@ class BookImportController extends Controller
                 'total' => $current['total'],
             ],
             'linkedOutputs' => $current['total'] ? $this->chapters->linkedOutputs($book) : 0,
+            'titleProviders' => $this->titleProviders($ai),
+            'defaultTitleProvider' => $ai->defaultProvider(),
         ]);
     }
 
@@ -135,14 +138,19 @@ class BookImportController extends Controller
             'parts' => ['required', 'array', 'min:1', 'max:1000'],
             'parts.*.start' => ['required', 'integer', 'min:0', 'max:' . (count($paragraphs) - 1)],
             'parts.*.title' => ['nullable', 'string', 'max:200'],
+            'provider' => ['nullable', 'in:claude,gemini,local'],
         ]);
 
         $parts = collect($data['parts'])
             ->map(fn ($p) => ['start' => (int) $p['start'], 'title' => trim((string) ($p['title'] ?? ''))])
             ->unique('start')->sortBy('start')->values()->all();
 
-        $provider = $ai->defaultProvider();
-        abort_unless($provider, 422, __('No AI provider is configured.'));
+        $options = $this->titleProviders($ai);
+        $provider = $data['provider'] ?? $ai->defaultProvider();
+        abort_unless($provider && ($options[$provider]['ready'] ?? false), 422, __('No AI provider is configured.'));
+        if ($options[$provider]['online'] === false) {
+            return response()->json(['message' => __('Processing machine is offline: connect it, or choose another assistant')], 422);
+        }
 
         try {
             $result = $titles->suggest($paragraphs, $parts, $site->normalizeLanguage($book->book_language) ?? 'Arabic', $provider);
@@ -152,8 +160,33 @@ class BookImportController extends Controller
 
         return response()->json([
             'titles' => (object) $result,
-            'provider' => $ai->providers()[$provider]['label'] . ' (' . $ai->providers()[$provider]['model'] . ')',
+            // فصول بقيت بعناوينها الحالية (دفعات فشلت أو انتهى الوقت)
+            'missing' => $titles->missing,
+            'provider' => $options[$provider]['label'] . ' (' . $options[$provider]['model'] . ')',
         ]);
+    }
+
+    /**
+     * المساعدات المتاحة لاقتراح العناوين: Gemini وClaude والنموذج المحلي (مباشرة أو عبر المرحّل)
+     *
+     * @return array<string, array{label: string, model: ?string, ready: bool, online: ?bool}>
+     */
+    private function titleProviders(AiProcessorService $ai): array
+    {
+        $all = $ai->providers();
+        $mode = LocalAiRelay::mode();
+
+        return [
+            'gemini' => ['label' => 'Gemini', 'model' => $all['gemini']['model'], 'ready' => $all['gemini']['available'], 'online' => null],
+            'claude' => ['label' => 'Claude', 'model' => $all['claude']['model'], 'ready' => $all['claude']['available'], 'online' => null],
+            'local' => [
+                'label' => $all['local']['label'] ?? (config('services.local_ai.label') ?: 'Local model'),
+                'model' => config('services.local_ai.model'),
+                'ready' => $mode !== null,
+                // عبر المرحّل: هل جهاز المعالجة متصل الآن؟ (null: اتصال مباشر أو غير مضبوط)
+                'online' => $mode === 'relay' ? app(LocalAiRelay::class)->isOnline() : null,
+            ],
+        ];
     }
 
     private function book(string $bookIdentify): Book
