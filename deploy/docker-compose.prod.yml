@@ -37,6 +37,9 @@ services:
     environment:
       <<: *app-env
       AUTORUN_ENABLED: "true"   # migrate + storage:link + تخزين الإعدادات مؤقتًا عند الإقلاع
+      # 20 عملية (الافتراضي) × ~40MB تتجاوز حد الحاوية 512MB فتختنق تحت زحف محركات البحث؛
+      # بثماني عمليات تنتظر الطلبات الزائدة دورها بدل أن يتوقف الموقع كله
+      PHP_FPM_PM_MAX_CHILDREN: "8"
     ports:
       - "127.0.0.1:8100:8080"
     mem_limit: 512m

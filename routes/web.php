@@ -119,6 +119,9 @@ Route::get('/sitemap.xml', App\Http\Controllers\SitemapController::class)->name(
 // خرائط فرعية: pages.xml (الصفحات العامة) وخريطة لكل لغة (ar.xml، en.xml...)
 Route::get('/sitemaps/{name}.xml', [App\Http\Controllers\SitemapController::class, 'part'])->where('name', '[a-z]{2,5}|pages')->name('sitemap.part');
 Route::get('/robots.txt', [App\Http\Controllers\SitemapController::class, 'robots'])->name('robots');
+// ملف مفتاح IndexNow: يثبت لمحركات البحث أن الإبلاغات صادرة عن الموقع نفسه
+Route::get('/yandex_{code}.html', [App\Http\Controllers\SitemapController::class, 'yandexVerification'])->where('code', '[a-f0-9]+')->name('yandex.verification');
+Route::get('/{key}.txt', [App\Http\Controllers\SitemapController::class, 'indexNowKey'])->where('key', '[a-f0-9]{32,128}')->name('indexnow.key');
 
 // File Manager Routes - Protected by authentication
 Route::prefix('file-manager')->middleware(['auth', 'can:manage-books', App\Http\Middleware\EnsureCanViewBookText::class])->group(function () {

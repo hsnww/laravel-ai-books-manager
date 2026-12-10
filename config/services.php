@@ -35,6 +35,18 @@ return [
         ],
     ],
 
+    // رمز التحقق من ملكية الموقع في Yandex Webmaster (ملف yandex_<الرمز>.html)
+    'yandex' => [
+        'verification' => env('YANDEX_VERIFICATION', '5458e7ed93b26c0f'),
+    ],
+
+    // IndexNow: إبلاغ Bing وYandex وغيرهما فورًا بالصفحات الجديدة والمعدلة (indexnow:submit)
+    'indexnow' => [
+        // المفتاح: من INDEXNOW_KEY، وإلا يُشتق ثابتًا من APP_KEY (32 حرفًا ست عشريًا)
+        'key' => env('INDEXNOW_KEY') ?: substr(hash('sha256', 'indexnow|' . env('APP_KEY')), 0, 32),
+        'endpoint' => env('INDEXNOW_ENDPOINT', 'https://api.indexnow.org/indexnow'),
+    ],
+
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
         // نموذج معالجة النصوص (تحسين/ترجمة/تلخيص). gemini-2.0-flash لم يعد متاحًا للحسابات الجديدة

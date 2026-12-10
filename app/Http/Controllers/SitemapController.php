@@ -67,6 +67,41 @@ class SitemapController extends Controller
         return Cache::remember('sitemap.xml', now()->addMinutes(30), fn () => $this->groups());
     }
 
+    /**
+     * كل روابط الخريطة مع تاريخ آخر تعديل (لـ IndexNow)
+     *
+     * @return array<string, ?string> الرابط ← lastmod
+     */
+    public function entries(): array
+    {
+        $urls = [];
+        foreach ($this->data() as $group) {
+            foreach ($group['versions'] as $page) {
+                $urls[$page['loc']] = $page['lastmod'];
+            }
+        }
+
+        return $urls;
+    }
+
+    /** ملف التحقق من ملكية الموقع في Yandex Webmaster (بالنص الذي طلبه حرفيًا) */
+    public function yandexVerification(string $code): Response
+    {
+        abort_unless(hash_equals((string) config('services.yandex.verification'), $code), 404);
+
+        $html = "<html>\n    <head>\n        <meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\">\n    </head>\n    <body>Verification: {$code}</body>\n</html>\n";
+
+        return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8']);
+    }
+
+    /** ملف مفتاح IndexNow: يثبت لمحركات البحث أن الإبلاغات صادرة عن الموقع نفسه */
+    public function indexNowKey(string $key): Response
+    {
+        abort_unless(hash_equals((string) config('services.indexnow.key'), $key), 404);
+
+        return response($key, 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
+    }
+
     public function robots(): Response
     {
         // خارج بيئة الإنتاج (محلي/تجريبي): لا فهرسة إطلاقًا حتى لا تظهر نسخة الاختبار في نتائج البحث
