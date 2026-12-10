@@ -213,7 +213,16 @@ class UploadManagerResource extends Resource
                 self::bookAction('process_pdf', __('Process PDF'), 'heroicon-o-scissors', ['pdf'], __('Continue to PDF processing'), 'book-split.show'),
 
                 // كتاب نصي (txt / docx / epub): لا قراءة آلية، بل تقسيم النص إلى فصول مباشرة
-                self::bookAction('import_text', __('Import text'), 'heroicon-o-document-text', ['txt', 'docx', 'epub'], __('Continue to text splitting'), 'book-import.show'),
+                // بعد نجاح الاستيراد (للكتاب ملفات فصول) يُخفى ويحل محله رابط المعالجة الذكية، فلا يُكرَّر الاستيراد
+                self::bookAction('import_text', __('Import text'), 'heroicon-o-document-text', ['txt', 'docx', 'epub'], __('Continue to text splitting'), 'book-import.show')
+                    ->visible(fn (FileManager $record) => in_array($record->type, ['txt', 'docx', 'epub'], true) && ! self::imported($record)),
+
+                Action::make('ai_processing')
+                    ->label(__('AI Processing'))
+                    ->icon('heroicon-o-cpu-chip')
+                    ->color('success')
+                    ->visible(fn (FileManager $record) => in_array($record->type, ['txt', 'docx', 'epub'], true) && self::imported($record))
+                    ->url(fn (FileManager $record) => route('ai-processor.show', self::bookIdentify($record))),
                 
                 // إجراء عرض PDF
                 Action::make('view_pdf')
@@ -371,8 +380,15 @@ class UploadManagerResource extends Resource
                     ->columns(1)
                     ->schema(\App\Support\RightsForm::fields('language', withDeclaration: true)),
             ])
-            ->action(function (FileManager $record, array $data, $livewire) use ($route) {
+            ->action(function (FileManager $record, array $data, $livewire) use ($name, $route) {
                 $identify = self::bookIdentify($record);
+
+                // صفحة قديمة مفتوحة قبل الاستيراد: لا نعيد الاستيراد، بل ننتقل إلى المعالجة الذكية
+                if ($name === 'import_text' && self::imported($record)) {
+                    $livewire->redirect(route('ai-processor.show', $identify));
+
+                    return;
+                }
 
                 $book = Book::firstOrCreate(
                     ['book_identify' => $identify],
@@ -409,6 +425,16 @@ class UploadManagerResource extends Resource
 
                 $livewire->redirect(route($route, $identify));
             });
+    }
+
+    /** هل استُورد نص الكتاب بنجاح: له سجل وملفات فصول (محفوظ لكل طلب، فالجدول يسأل عن كل صف أكثر من مرة) */
+    private static function imported(FileManager $record): bool
+    {
+        static $cache = [];
+        $identify = self::bookIdentify($record);
+
+        return $cache[$identify] ??= Book::where('book_identify', $identify)->exists()
+            && app(\App\Services\ChapterFilesService::class)->files($identify) !== [];
     }
 
     /** بيانات الملف المرفوع وكتابه (نافذة "عرض") */
