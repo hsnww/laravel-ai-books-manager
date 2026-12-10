@@ -248,6 +248,14 @@ class BookResource extends Resource
                         false: fn ($q) => $q->where(fn ($w) => $w->where('is_published', false)->orWhereDoesntHave('bookInfos')->orWhereDoesntHave('covers')),
                     ),
 
+                // عولج: له معلومات كتاب أو تشغيلة معالجة
+                Tables\Filters\TernaryFilter::make('processed')
+                    ->label(__('Processed'))
+                    ->queries(
+                        true: fn ($q) => self::scopeProcessed($q, true),
+                        false: fn ($q) => self::scopeProcessed($q, false),
+                    ),
+
                 Tables\Filters\SelectFilter::make('user_id')
                     ->label('المستخدم')
                     ->relationship('user', 'name'),
@@ -371,4 +379,14 @@ class BookResource extends Resource
             'edit' => Pages\EditBook::route('/{record}/edit'),
         ];
     }
-} 
+
+    /** عولج (true): له معلومات كتاب أو تشغيلة معالجة؛ لم يُعالج (false): لا هذا ولا ذاك */
+    public static function scopeProcessed($query, bool $processed)
+    {
+        $runs = fn ($q) => $q->selectRaw('1')->from('processing_runs')->whereColumn('processing_runs.book_id', 'books.id');
+
+        return $processed
+            ? $query->where(fn ($w) => $w->whereHas('bookInfos')->orWhereExists($runs))
+            : $query->whereDoesntHave('bookInfos')->whereNotExists($runs);
+    }
+}

@@ -177,6 +177,13 @@ class UploadManagerResource extends Resource
                         'docx' => 'Word',
                         'epub' => 'EPUB',
                     ]),
+                // استُورد: له سجل كتاب (يُنشأ عند أول استيراد أو استخراج)
+                Tables\Filters\TernaryFilter::make('imported')
+                    ->label(__('Imported'))
+                    ->queries(
+                        true: fn ($q) => self::scopeImported($q, true),
+                        false: fn ($q) => self::scopeImported($q, false),
+                    ),
             ])
             ->actions([
                 // عرض بيانات الملف المرفوع (كان يعرض نموذج الرفع نفسه). لا "تعديل": تغيير ملف كتاب
@@ -425,6 +432,15 @@ class UploadManagerResource extends Resource
 
                 $livewire->redirect(route($route, $identify));
             });
+    }
+
+    /** الملفات التي لها سجل كتاب (true) أو ليس لها (false): اسم الملف بلا امتداد هو book_identify */
+    public static function scopeImported($query, bool $imported)
+    {
+        $sub = fn ($q) => $q->selectRaw('1')->from('books')
+            ->whereRaw("books.book_identify = SUBSTRING_INDEX(SUBSTRING_INDEX(file_managers.path, '/', -1), '.', 1)");
+
+        return $imported ? $query->whereExists($sub) : $query->whereNotExists($sub);
     }
 
     /** هل استُورد نص الكتاب بنجاح: له سجل وملفات فصول (محفوظ لكل طلب، فالجدول يسأل عن كل صف أكثر من مرة) */
