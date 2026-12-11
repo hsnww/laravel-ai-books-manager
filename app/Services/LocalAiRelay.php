@@ -77,11 +77,18 @@ class LocalAiRelay
     public function send(array $payload, int $waitSeconds): array
     {
         $request = AiRelayRequest::create(['payload' => json_encode($payload, JSON_UNESCAPED_UNICODE), 'status' => 'pending']);
-        $deadline = microtime(true) + $waitSeconds;
+        // بأكثر من عامل ينتظر الطلب دوره خلف طلب يعالجه الجهاز، فلا تبدأ مهلة المعالجة إلا عند السحب.
+        // قبل السحب: مهلة مضاعفة (طلب واحد أمامه على الأكثر)، وإلا فالجهاز غير متصل
+        $deadline = microtime(true) + 2 * $waitSeconds;
+        $claimSeen = false;
 
         while (microtime(true) < $deadline) {
             $this->pause($request);
             $request->refresh();
+            if (! $claimSeen && $request->status === 'claimed') {
+                $claimSeen = true;
+                $deadline = microtime(true) + $waitSeconds;
+            }
             if ($request->status === 'done') {
                 return ['status' => $request->http_status, 'body' => $request->response, 'error' => null];
             }

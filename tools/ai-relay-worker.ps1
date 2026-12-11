@@ -10,7 +10,7 @@
 #>
 param(
     [string]$Config = (Join-Path $PSScriptRoot 'ai-relay.json'),
-    [int]$IdleSeconds = 5
+    [int]$IdleSeconds = 2
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,15 +33,30 @@ $ollamaClient.Timeout = [TimeSpan]::FromMinutes(15)
 
 function Write-Log([string]$msg) { Write-Host ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg) }
 
+# الموقع مزدحم أو انقطع الاتصال لحظة الإرسال: نعيد المحاولة، فضياع الجواب يوقف الطابور حتى تنتهي مهلة الطلب
 function Send-Result([string]$id, [byte[]]$body, [hashtable]$headers) {
-    $content = New-Object System.Net.Http.ByteArrayContent(, $body)
-    $content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue('application/json')
-    $msg = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, "$site/api/ai-relay/$id/result")
-    $msg.Content = $content
-    foreach ($k in $headers.Keys) { [void]$msg.Headers.TryAddWithoutValidation($k, [string]$headers[$k]) }
-    $r = $siteClient.SendAsync($msg).GetAwaiter().GetResult()
-    if ([int]$r.StatusCode -eq 409) { Write-Log "  request $id expired on the site; result ignored" }
-    elseif (-not $r.IsSuccessStatusCode) { Write-Log "  sending result failed: HTTP $([int]$r.StatusCode)" }
+    $waits = @(3, 5, 10, 20, 30, 60, 60, 60)
+    for ($attempt = 0; $attempt -le $waits.Count; $attempt++) {
+        try {
+            $content = New-Object System.Net.Http.ByteArrayContent(, $body)
+            $content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue('application/json')
+            $msg = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, "$site/api/ai-relay/$id/result")
+            $msg.Content = $content
+            foreach ($k in $headers.Keys) { [void]$msg.Headers.TryAddWithoutValidation($k, [string]$headers[$k]) }
+            $r = $siteClient.SendAsync($msg).GetAwaiter().GetResult()
+            $code = [int]$r.StatusCode
+            if ($r.IsSuccessStatusCode) { return }
+            if ($code -eq 409) { Write-Log "  request $id expired on the site; result ignored"; return }
+            if ($code -lt 500 -and $code -ne 429) { Write-Log "  sending result failed: HTTP $code"; return }
+            $why = "HTTP $code"
+        } catch {
+            $why = $_.Exception.GetBaseException().Message
+        }
+        if ($attempt -eq $waits.Count) { break }
+        Write-Log "  sending result failed ($why); retrying in $($waits[$attempt])s"
+        Start-Sleep -Seconds $waits[$attempt]
+    }
+    Write-Log "  giving up on the result of request $id"
 }
 
 # Ollama متوقف: لا نسحب طلبات (وإلا فشلت واستهلكت محاولاتها). الموقع يعدّ الجهاز غير متصل فتنتظر المهام.

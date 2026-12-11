@@ -35,4 +35,27 @@ echo "== تشغيل الموقع أولًا"
 ssh "$HOST" "cd ~/$DIR && docker compose -f docker-compose.prod.yml up -d --no-deps app"
 
 echo "== استبدال العمّال (قد ينتظر حتى تنتهي المهمة الجارية)"
-ssh "$HOST" "cd ~/$DIR && docker compose -f docker-compose.prod.yml up -d --remove-orphans && docker image prune -f >/dev/null && docker compose -f docker-compose.prod.yml ps"
+# يعمل على الخادم منفصلًا عن جلسة SSH: انقطاع الاتصال أثناء الانتظار الطويل كان يوقف الأمر في منتصفه،
+# فتبقى حاويات العمّال "Created" دون تشغيل ويتوقف الطابور بصمت (2026-12-11)
+ssh "$HOST" "cd ~/$DIR && nohup sh -c 'docker compose -f docker-compose.prod.yml up -d --remove-orphans; docker compose -f docker-compose.prod.yml up -d; docker image prune -f' > deploy-workers.log 2>&1 < /dev/null &"
+
+echo "== التحقق من تشغيل كل الحاويات"
+# ننتظر حتى لا تبقى حاوية لم تُشغَّل (Created/Exited/Restarting)، ونعيد التشغيل إن انتهى الأمر وبقي منها شيء
+for i in $(seq 1 80); do
+    sleep 30
+    state=$(ssh -o ServerAliveInterval=15 "$HOST" "cd ~/$DIR && docker compose -f docker-compose.prod.yml ps -a --format '{{.Name}} {{.State}}'; pgrep -f '[d]ocker compose -f docker-compose.prod.yml up' >/dev/null && echo BUSY || true") || continue
+    if echo "$state" | grep -q BUSY; then
+        echo "  ... ما زال الاستبدال جاريًا ($((i / 2)) د)"
+        continue
+    fi
+    if echo "$state" | grep -qvE ' running$'; then
+        echo "  حاويات لم تعمل، إعادة التشغيل:"; echo "$state" | grep -vE ' running$'
+        ssh "$HOST" "cd ~/$DIR && docker compose -f docker-compose.prod.yml up -d"
+        continue
+    fi
+    echo "$state"
+    echo "== تم: كل الحاويات تعمل"
+    exit 0
+done
+echo "!! لم تعمل كل الحاويات خلال 40 دقيقة. راجع: ssh $HOST 'cat ~/$DIR/deploy-workers.log; docker ps -a'" >&2
+exit 1

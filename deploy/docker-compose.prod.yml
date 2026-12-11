@@ -77,12 +77,15 @@ services:
       app:
         condition: service_healthy
 
-  # النموذج المحلي عبر المرحّل (طابور "ai-local"): عامل واحد ينتظر جواب جهاز المعالجة.
-  # خفيف: أغلب وقته انتظار.
+  # النموذج المحلي عبر المرحّل (طابور "ai-local"): كل عامل يضع طلبًا وينتظر جواب جهاز المعالجة.
+  # عاملان: بينما يعالج الجهاز طلبًا يكون التالي جاهزًا فلا يبقى خاملًا بين الطلبين
+  # (الجهاز يعالج واحدًا في كل مرة على أي حال). خفيف: أغلب وقته انتظار.
   queue-local:
     <<: *common
     environment: *app-env
     command: ["php", "/var/www/html/artisan", "queue:work", "--queue=ai-local", "--tries=6", "--timeout=1800", "--memory=128"]
+    deploy:
+      replicas: ${QUEUE_LOCAL_WORKERS:-2}
     stop_signal: SIGTERM
     stop_grace_period: 15m
     healthcheck:
