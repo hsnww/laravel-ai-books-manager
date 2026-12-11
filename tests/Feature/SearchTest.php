@@ -115,6 +115,48 @@ class SearchTest extends TestCase
         $this->assertSame('short', SearchText::rejection('"في بن"', SearchText::terms('"في بن"')));
     }
 
+    public function test_common_words_are_left_out_of_the_index_query_unless_alone(): void
+    {
+        $terms = SearchText::terms('كتاب النقد الأدبي لمؤلف مؤلف');
+        $this->assertSame(['النقد', 'الادبي', 'لمولف'], SearchText::indexTerms($terms));
+        $this->assertSame('+"النقد" +"الادبي" +"لمولف"', SearchText::booleanQuery($terms));
+        // وحدها: تبقى (البحث عن "كتاب" وحده مقصود)
+        $this->assertSame(['كتاب'], SearchText::indexTerms(SearchText::terms('كتاب')));
+
+        // وفي البحث: "كتاب" مع كلمة نادرة لا يشترط "كتاب"، والتظليل يبقى
+        $this->search(['q' => 'كتاب مرجان', 'scope' => 'all'])->assertOk()->assertDontSee(__('The search took too long. Try more specific words.'));
+    }
+
+    public function test_index_searches_are_limited_site_wide_and_timeouts_are_remembered(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        // كل الأماكن مشغولة: رسالة "مشغول" دون استعلام
+        $locks = [\Cache::lock('search:slot:1', 60), \Cache::lock('search:slot:2', 60)];
+        foreach ($locks as $lock) {
+            $this->assertTrue($lock->get());
+        }
+        $this->search(['q' => 'الحكمة'])->assertStatus(503)->assertSee(__('The search is busy right now. Try again in a moment.'));
+        $this->assertSame(1, \App\Models\SearchLog::where('rejected', 'busy')->count());
+        foreach ($locks as $lock) {
+            $lock->release();
+        }
+
+        // بعد التحرير يعمل، ويحرر مكانه بعد الانتهاء
+        $this->search(['q' => 'الحكمة'])->assertOk();
+        $this->assertTrue(\Cache::lock('search:slot:1', 60)->get());
+
+        // بحث تجاوز الزمن: يُرفض فورًا في المرات التالية دون إرساله إلى MySQL
+        $this->app->instance(\App\Services\Search\SearchService::class, \Mockery::mock(\App\Services\Search\SearchService::class, function ($m) {
+            $m->shouldReceive('visibilityKey')->andReturn('public');
+            $m->shouldReceive('candidates')->once()->andReturn(null);
+        })->makePartial());
+        \Cache::lock('search:slot:1')->forceRelease();
+        $this->search(['q' => 'اللؤلؤ'])->assertStatus(503);
+        $this->search(['q' => 'اللؤلؤ'])->assertStatus(503);
+        $this->assertSame(2, \App\Models\SearchLog::where('rejected', 'timeout')->count());
+    }
+
     public function test_arabic_search_matches_prefixed_and_vowelled_words(): void
     {
         $this->search(['q' => 'كتاب', 'scope' => 'book', 'book' => 'pubbook'])

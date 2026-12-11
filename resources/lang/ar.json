@@ -1122,6 +1122,7 @@
     "You have searched too often. Try again in :s seconds.": "بحثت مرات كثيرة في وقت قصير. حاول بعد :s ثانية.",
     "You have reached the search limit. Try again in :h hours, or sign in for a higher limit.": "بلغت حد البحث المسموح. حاول بعد :h ساعة، أو سجّل الدخول لحد أعلى.",
     "The search took too long. Try more specific words.": "استغرق البحث وقتًا طويلًا. جرّب كلمات أدق.",
+    "The search is busy right now. Try again in a moment.": "البحث مشغول الآن. أعد المحاولة بعد لحظات.",
     "Use at most :n words.": "استعمل :n كلمات على الأكثر.",
     "The search text is too long (:n characters at most).": "نص البحث طويل (:n حرفًا على الأكثر).",
     "Type words to search for.": "اكتب كلمات للبحث عنها.",

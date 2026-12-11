@@ -47,6 +47,12 @@ class SearchController extends Controller
 
     private const VERIFIED_MINUTES = 30;
 
+    /** عمليات البحث في الفهرس معًا على مستوى الموقع (الخادم نواة واحدة) */
+    private const CONCURRENT_SEARCHES = 2;
+
+    /** أقصى مدة لحجز مكان البحث إن لم يُحرَّر (انهيار الطلب) */
+    private const SLOT_SECONDS = 90;
+
     private SearchService $search;
 
     private BookSiteService $site;
@@ -152,12 +158,31 @@ class SearchController extends Controller
         $cacheKey = 'search:' . $signature . ':' . sha1($this->search->visibilityKey($user));
         $candidates = Cache::get($cacheKey);
         $cached = $candidates !== null;
+        $tooLong = fn () => $this->page([...$view, 'error' => __('The search took too long. Try more specific words.')], 503);
         if (! $cached) {
-            $candidates = $this->search->candidates($terms, $filters, $user);
+            // بحث تجاوز الزمن قبل قليل: لا يُرسل إلى MySQL مرة أخرى (كان المستخدم يعيده فيتراكم)
+            if (Cache::has($cacheKey . ':slow')) {
+                $log(['rejected' => 'timeout', 'cached' => true, 'ms' => 0]);
+
+                return $tooLong();
+            }
+            // عدد محدود من عمليات البحث في الفهرس معًا: الاستعلام الثقيل لا يتوقف عند مهلته مع ngram،
+            // فتراكمها استنزف ذاكرة الخادم كله (2026-12-11)
+            if (! $slot = $this->acquireSlot()) {
+                $log(['rejected' => 'busy']);
+
+                return $this->page([...$view, 'error' => __('The search is busy right now. Try again in a moment.')], 503, ['Retry-After' => 10]);
+            }
+            try {
+                $candidates = $this->search->candidates($terms, $filters, $user);
+            } finally {
+                $slot->release();
+            }
             if ($candidates === null) {
+                Cache::put($cacheKey . ':slow', true, self::CACHE_SECONDS);
                 $log(['rejected' => 'timeout', 'ms' => (int) ((microtime(true) - $started) * 1000)]);
 
-                return $this->page([...$view, 'error' => __('The search took too long. Try more specific words.')], 503);
+                return $tooLong();
             }
             Cache::put($cacheKey, $candidates, self::CACHE_SECONDS);
         }
@@ -180,6 +205,19 @@ class SearchController extends Controller
         $log(['results' => $total, 'cached' => $cached, 'ms' => (int) ((microtime(true) - $started) * 1000)]);
 
         return $this->page([...$view, 'results' => $results, 'total' => $total, 'terms' => $terms, 'needsCaptcha' => false]);
+    }
+
+    /** مكان شاغر لبحث في الفهرس، أو null إن كانت كل الأماكن مشغولة. ينتهي القفل وحده إن مات الطلب */
+    private function acquireSlot(): ?\Illuminate\Contracts\Cache\Lock
+    {
+        for ($i = 1; $i <= self::CONCURRENT_SEARCHES; $i++) {
+            $lock = Cache::lock("search:slot:{$i}", self::SLOT_SECONDS);
+            if ($lock->get()) {
+                return $lock;
+            }
+        }
+
+        return null;
     }
 
     private function page(array $data, int $status = 200, array $headers = []): Response

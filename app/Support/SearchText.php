@@ -122,11 +122,32 @@ class SearchText
         return null;
     }
 
+    /**
+     * كلمات تكاد تكون في كل قطعة من مكتبة كتب (مطبّعة). مع فهرس ngram تمسح كل الفهرس تقريبًا
+     * (بحث "كتاب" تجاوز 20 ثانية وملأ ذاكرة MySQL في الإنتاج)، ولا تضيّق النتائج. تُحذف من الاستعلام
+     * إن بقيت معها كلمة أخرى، وتبقى للتظليل.
+     */
+    public const COMMON_WORDS = [
+        'كتاب', 'الكتاب', 'كتب', 'الكتب', 'بكتاب', 'لكتاب', 'وكتاب',
+        'باب', 'الباب', 'فصل', 'الفصل', 'مؤلف', 'المؤلف', 'تأليف',
+        'book', 'books', 'the', 'and', 'chapter',
+    ];
+
+    /** الكلمات التي تدخل استعلام الفهرس: بلا الكلمات الشائعة، إلا إن لم يبقَ غيرها */
+    public static function indexTerms(array $terms): array
+    {
+        static $common = null;
+        $common ??= array_map([self::class, 'normalize'], self::COMMON_WORDS);
+        $kept = array_values(array_filter($terms, fn ($t) => ! in_array($t, $common, true)));
+
+        return $kept === [] ? array_values($terms) : $kept;
+    }
+
     /** استعلام BOOLEAN لـ MySQL: كل كلمة أو عبارة مطلوبة (+"...")؛ لا عوامل من المستخدم */
     public static function booleanQuery(array $terms): string
     {
         // الكلمات مطبّعة: حروف وأرقام ومسافات فقط، فلا يبقى فيها " أو + أو * أو غيرها
-        return implode(' ', array_map(fn ($t) => '+"' . $t . '"', $terms));
+        return implode(' ', array_map(fn ($t) => '+"' . $t . '"', self::indexTerms($terms)));
     }
 
     /** نمط يطابق أي كلمة من الكلمات في النص الأصلي (بعد NFD) متسامحًا مع التشكيل وصور الحروف */
