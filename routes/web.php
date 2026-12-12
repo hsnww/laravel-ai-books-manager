@@ -72,6 +72,8 @@ Route::prefix('book-import')->middleware(['auth', 'can:manage-books', App\Http\M
     Route::get('/{bookIdentify}', 'show')->name('book-import.show');
     Route::post('/{bookIdentify}', 'store')->name('book-import.store');
     Route::post('/{bookIdentify}/titles', 'titles')->middleware('throttle:10,1')->name('book-import.titles');
+    // طلب لكل نافذة من الفصل: كتاب طويل قد يحتاج عشرات الطلبات المتتالية
+    Route::post('/{bookIdentify}/sections', 'sections')->middleware('throttle:120,1')->name('book-import.sections');
 });
 
 // أغلفة الكتب (PNG 400×600 بتصميم Claude أو مجاني)

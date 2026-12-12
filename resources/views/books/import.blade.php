@@ -16,6 +16,7 @@
           'paragraphs' => $paragraphs,
           'storeUrl' => route('book-import.store', $book->book_identify),
           'titlesUrl' => route('book-import.titles', $book->book_identify),
+          'sectionsUrl' => route('book-import.sections', $book->book_identify),
           'providers' => $titleProviders,
           'defaultProvider' => $defaultTitleProvider,
           'current' => $current,
@@ -73,7 +74,7 @@
             {{-- اختيار المساعد الذكي --}}
             <div class="grid grid-cols-3 gap-1 rounded-lg bg-white ring-1 ring-violet-200 p-0.5 text-xs">
                 <template x-for="(p, key) in cfg.providers" :key="key">
-                    <button type="button" @click="setProvider(key)" :disabled="!p.ready || naming"
+                    <button type="button" @click="setProvider(key)" :disabled="!p.ready || naming || splitting"
                             :title="p.ready ? (p.model || p.label) : @js(__('Not configured'))"
                             :class="provider === key ? 'bg-violet-600 text-white' : 'text-violet-800 hover:bg-violet-50'"
                             class="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md font-medium truncate disabled:opacity-40 disabled:cursor-not-allowed">
@@ -89,7 +90,7 @@
                 <p class="text-xs text-amber-800">{{ __('Processing machine is offline: connect it, or choose another assistant') }}</p>
             </template>
             <div class="flex items-center gap-2">
-                <button type="button" @click="smartTitles()" :disabled="naming || chapters.length === 0 || !provider"
+                <button type="button" @click="smartTitles()" :disabled="naming || splitting || chapters.length === 0 || !provider"
                         class="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 disabled:opacity-50">
                     <i class="fas" :class="naming ? 'fa-spinner fa-spin' : 'fa-magic'"></i>
                     <span x-text="naming ? @js(__('Reading the chapters...')) : @js(__('Smart chapter titles'))"></span>
@@ -102,12 +103,51 @@
             <template x-if="namingNote">
                 <p class="text-xs text-violet-800" x-text="namingNote"></p>
             </template>
+
+            {{-- تقسيم موضوعي مقترح للفصول الطويلة --}}
+            <div class="border-t border-violet-200 pt-2 space-y-2">
+                <div class="flex items-center gap-2 text-xs text-violet-900">
+                    <span class="shrink-0">{{ __('Section size') }}</span>
+                    <div class="flex-1 grid grid-cols-3 gap-1 rounded-lg bg-white ring-1 ring-violet-200 p-0.5">
+                        <template x-for="size in [1500, 3000, 5000]" :key="size">
+                            <button type="button" @click="setSplitTarget(size)" :disabled="splitting"
+                                    :class="splitTarget === size ? 'bg-violet-600 text-white' : 'text-violet-800 hover:bg-violet-50'"
+                                    class="px-1.5 py-1 rounded-md tabular-nums disabled:opacity-50"
+                                    x-text="'~' + size.toLocaleString()"></button>
+                        </template>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" @click="splitting ? (splitCancel = true) : smartSplit()" :disabled="naming || chapters.length === 0 || !provider || splitCancel"
+                            class="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm font-medium disabled:opacity-50"
+                            :class="splitting ? 'bg-white text-violet-700 ring-1 ring-violet-300 hover:bg-violet-100' : 'bg-violet-600 text-white hover:bg-violet-700'">
+                        <i class="fas" :class="splitting ? 'fa-stop' : 'fa-stream'"></i>
+                        <span x-text="splitting ? (splitCancel ? @js(__('Stopping...')) : @js(__('Stop'))) : @js(__('Suggest thematic sections'))"></span>
+                    </button>
+                    <button type="button" x-show="beforeSplit && !splitting" @click="undoSplit()" class="px-2.5 py-2 rounded-lg text-sm text-violet-700 hover:bg-violet-100" title="{{ __('Remove the suggested sections') }}">
+                        <i class="fas fa-undo"></i>
+                    </button>
+                </div>
+                <template x-if="splitting">
+                    <div class="space-y-1">
+                        <div class="h-1.5 rounded-full bg-violet-200 overflow-hidden">
+                            <div class="h-full bg-violet-600 transition-all" :style="'width:' + Math.round(splitDone * 100) + '%'"></div>
+                        </div>
+                        <p class="text-xs text-violet-800 tabular-nums" x-text="splitStatus"></p>
+                    </div>
+                </template>
+                <p class="text-xs text-violet-900/80 leading-relaxed">{{ __('AI reads every chapter longer than one and a half times the chosen size and suggests where its topic changes, with a title for each new section. Existing chapter starts are kept. Suggested sections are marked in violet: remove any you do not want, then save.') }}</p>
+                <template x-if="splitNote">
+                    <p class="text-xs text-violet-800" x-text="splitNote"></p>
+                </template>
+            </div>
         </div>
 
         <ol class="space-y-1.5 text-sm flex-1 lg:overflow-y-auto -mx-1 px-1">
             <template x-for="(c, n) in chapters" :key="c.start">
                 <li class="flex items-start gap-2 p-2 rounded-lg ring-1 ring-stone-200 hover:ring-blue-300">
-                    <button type="button" @click="jump(c.start)" class="shrink-0 w-6 h-6 mt-1 grid place-items-center rounded-full bg-blue-600 text-white text-xs tabular-nums" x-text="n + 1"></button>
+                    <button type="button" @click="jump(c.start)" class="shrink-0 w-6 h-6 mt-1 grid place-items-center rounded-full text-white text-xs tabular-nums"
+                            :class="c.ai ? 'bg-violet-600' : 'bg-blue-600'" :title="c.ai ? @js(__('Section suggested by AI')) : ''" x-text="n + 1"></button>
                     <div class="min-w-0 flex-1">
                         <input type="text" x-model="starts[c.start]" maxlength="200" dir="auto"
                                class="w-full rounded-md border-stone-200 text-sm py-1 focus:border-blue-500 focus:ring-blue-500">
@@ -148,7 +188,7 @@
                 <i class="fas fa-lightbulb me-1 text-amber-500"></i>{{ __('Very long chapters can be cut off when enhanced or translated. Split them at subheadings.') }}
             </p>
 
-            <button type="button" @click="save()" :disabled="saving || chapters.length === 0"
+            <button type="button" @click="save()" :disabled="saving || splitting || chapters.length === 0"
                     class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50">
                 <i class="fas" :class="saving ? 'fa-spinner fa-spin' : 'fa-check'"></i>
                 <span x-text="saving ? @js(__('Saving...')) : @js(__('Save chapters'))"></span>
@@ -204,13 +244,16 @@
                 <template x-for="i in shown" :key="i">
                     <li :id="'para-' + i">
                         <div class="group flex gap-3 rounded-xl px-3 py-2.5 cursor-pointer ring-1 transition"
-                             :class="i in starts ? 'bg-blue-50 ring-blue-300' : 'bg-white ring-stone-200 hover:ring-blue-300'"
+                             :class="i in starts ? (aiStarts[i] ? 'bg-violet-50 ring-violet-300' : 'bg-blue-50 ring-blue-300') : 'bg-white ring-stone-200 hover:ring-blue-300'"
                              @click="toggle(i)">
                             <span class="shrink-0 w-12 text-xs tabular-nums text-stone-400 pt-0.5" x-text="'#' + (i + 1)"></span>
                             <div class="min-w-0 flex-1">
                                 <template x-if="i in starts">
-                                    <p class="text-xs font-semibold text-blue-700 mb-1">
+                                    <p class="text-xs font-semibold mb-1" :class="aiStarts[i] ? 'text-violet-700' : 'text-blue-700'">
                                         <i class="fas fa-cut me-1"></i>{{ __('Chapter') }} <span class="tabular-nums" x-text="chapterNumber(i)"></span>
+                                        <template x-if="aiStarts[i]">
+                                            <span class="ms-1 font-normal"><i class="fas fa-magic me-0.5"></i>{{ __('Section suggested by AI') }}</span>
+                                        </template>
                                     </p>
                                 </template>
                                 <p class="leading-relaxed break-words"
@@ -261,6 +304,14 @@
             provider: null,      // المساعد الذكي المختار لاقتراح العناوين
             namingNote: null,
             beforeNaming: null,  // العناوين قبل الاقتراح الذكي، للتراجع
+            aiStarts: {},        // بدايات أقسام اقترحها التقسيم الموضوعي (تُميَّز بلون)
+            splitting: false,
+            splitCancel: false,
+            splitTarget: 3000,   // حجم القسم المطلوب بالكلمات
+            splitDone: 0,        // نسبة التقدم 0..1
+            splitStatus: '',
+            splitNote: null,
+            beforeSplit: null,   // التقسيم قبل الاقتراح، للتراجع
             result: null,
             error: null,
             prefix: [],          // مجموع الكلمات التراكمي لحساب حجم كل فصل بسرعة
@@ -268,6 +319,7 @@
             init() {
                 const ready = Object.keys(cfg.providers).filter(k => cfg.providers[k].ready);
                 const saved = localStorage.getItem('importTitlesProvider');
+                this.splitTarget = [1500, 3000, 5000].includes(+localStorage.getItem('importSplitTarget')) ? +localStorage.getItem('importSplitTarget') : 3000;
                 this.provider = ready.includes(saved) ? saved : (ready.includes(cfg.defaultProvider) ? cfg.defaultProvider : (ready[0] ?? null));
                 let total = 0;
                 this.prefix = [0, ...this.paragraphs.map(p => (total += p.w))];
@@ -296,6 +348,7 @@
                 this.paragraphs.forEach((p, i) => { if (p.s) starts[i] = this.titleFor(i); });
                 starts[0] ??= cfg.openingTitle;
                 this.starts = starts;
+                this.aiStarts = {};
                 this.result = null;
             },
 
@@ -306,6 +359,7 @@
             useCurrent() {
                 this.starts = { ...cfg.current.starts };
                 this.starts[0] ??= cfg.openingTitle;
+                this.aiStarts = {};
                 this.result = null;
             },
 
@@ -319,12 +373,13 @@
 
             clearAll() {
                 this.starts = { 0: this.starts[0] ?? cfg.openingTitle };
+                this.aiStarts = {};
                 this.result = null;
             },
 
             toggle(i) {
                 if (i === 0) return; // الفصل الأول يبدأ دائمًا من أول النص
-                if (i in this.starts) delete this.starts[i];
+                if (i in this.starts) { delete this.starts[i]; delete this.aiStarts[i]; }
                 else this.starts[i] = this.titleFor(i);
                 this.starts = { ...this.starts };
                 this.result = null;
@@ -338,7 +393,7 @@
                 const list = this.startList;
                 return list.map((start, n) => {
                     const end = list[n + 1] ?? this.paragraphs.length;
-                    return { start, title: this.starts[start], words: this.prefix[end] - this.prefix[start] };
+                    return { start, end, title: this.starts[start], words: this.prefix[end] - this.prefix[start], ai: !!this.aiStarts[start] };
                 });
             },
 
@@ -404,6 +459,85 @@
                 } finally {
                     this.naming = false;
                 }
+            },
+
+            setSplitTarget(size) {
+                this.splitTarget = size;
+                localStorage.setItem('importSplitTarget', size);
+            },
+
+            // تقسيم موضوعي: كل فصل أطول من 1.5 × الحجم المطلوب يُقرأ نافذةً بعد نافذة،
+            // وتُضاف الأقسام المقترحة إلى الصفحة فور وصولها (لا يُحفظ شيء حتى الضغط على الحفظ)
+            async smartSplit() {
+                const target = this.splitTarget;
+                const todo = this.chapters.filter(c => c.words > target * 1.5);
+                this.error = null;
+                this.splitNote = null;
+                if (todo.length === 0) {
+                    this.splitNote = @js(__('No chapter is long enough to split at this size.'));
+                    return;
+                }
+
+                this.splitting = true;
+                this.splitCancel = false;
+                this.splitDone = 0;
+                this.beforeSplit = { starts: { ...this.starts }, ai: { ...this.aiStarts } };
+                const total = todo.reduce((sum, c) => sum + c.words, 0);
+                let finished = 0, added = 0, provider = '';
+                try {
+                    for (const [n, c] of todo.entries()) {
+                        let from = c.start, previous = String(c.title ?? ''), continued = false;
+                        while (!this.splitCancel) {
+                            this.splitStatus = @js(__('Chapter :n of :total')).replace(':n', n + 1).replace(':total', todo.length)
+                                + ' · ' + @js(__(':count sections suggested')).replace(':count', added);
+                            const res = await fetch(cfg.sectionsUrl, {
+                                method: 'POST',
+                                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
+                                body: JSON.stringify({ provider: this.provider, from, to: c.end, target, previous: previous.slice(0, 200), continued }),
+                            });
+                            const data = await res.json().catch(() => ({}));
+                            if (!res.ok) throw new Error(data.message || @js(__('Could not get sections.')));
+                            provider = data.provider;
+
+                            for (const s of data.sections || []) {
+                                previous = s.title;
+                                if (s.start === c.start) continue; // بداية الفصل تبقى بعنوانها
+                                if (!(s.start in this.starts)) added++;
+                                this.starts[s.start] = s.title;
+                                this.aiStarts[s.start] = true;
+                            }
+                            this.starts = { ...this.starts };
+                            this.aiStarts = { ...this.aiStarts };
+                            this.result = null;
+
+                            if (data.next === null || data.next === undefined) break;
+                            from = data.next;
+                            continued = !!data.continued;
+                            this.splitDone = (finished + this.prefix[from] - this.prefix[c.start]) / total;
+                        }
+                        if (this.splitCancel) break;
+                        finished += c.words;
+                        this.splitDone = finished / total;
+                    }
+                    this.splitNote = @js(__(':count sections suggested')).replace(':count', added) + (provider ? ' · ' + provider : '');
+                    if (this.splitCancel) this.splitNote += ' · ' + @js(__('Stopped before the end.'));
+                } catch (e) {
+                    this.error = e.message;
+                    if (added) this.splitNote = @js(__(':count sections suggested')).replace(':count', added) + ' · ' + @js(__('Stopped before the end.'));
+                } finally {
+                    this.splitting = false;
+                    this.splitCancel = false;
+                    if (!added) this.beforeSplit = null;
+                }
+            },
+
+            undoSplit() {
+                if (!this.beforeSplit) return;
+                this.starts = { ...this.beforeSplit.starts };
+                this.aiStarts = { ...this.beforeSplit.ai };
+                this.beforeSplit = null;
+                this.splitNote = null;
+                this.result = null;
             },
 
             undoTitles() {

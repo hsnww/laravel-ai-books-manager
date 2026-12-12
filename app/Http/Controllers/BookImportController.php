@@ -6,6 +6,7 @@ use App\Models\Book;
 use App\Services\AiProcessorService;
 use App\Services\BookSiteService;
 use App\Services\ChapterFilesService;
+use App\Services\ChapterSectionService;
 use App\Services\ChapterTitleService;
 use App\Services\LocalAiRelay;
 use App\Services\TextImportService;
@@ -162,6 +163,52 @@ class BookImportController extends Controller
             'titles' => (object) $result,
             // فصول بقيت بعناوينها الحالية (دفعات فشلت أو انتهى الوقت)
             'missing' => $titles->missing,
+            'provider' => $options[$provider]['label'] . ' (' . $options[$provider]['model'] . ')',
+        ]);
+    }
+
+    /**
+     * تقسيم موضوعي مقترح لنافذة من فصل طويل: حدود الأقسام وعناوينها (لا يُحفظ شيء).
+     * الصفحة تكرر الطلب بـ from = next حتى يعود next فارغًا.
+     */
+    public function sections(Request $request, string $bookIdentify, ChapterSectionService $sections, BookSiteService $site, AiProcessorService $ai): JsonResponse
+    {
+        $book = $this->book($bookIdentify);
+        $paragraphs = $this->import->paragraphs($this->source($book));
+        $count = count($paragraphs);
+
+        $data = $request->validate([
+            'from' => ['required', 'integer', 'min:0', 'max:' . ($count - 1)],
+            'to' => ['required', 'integer', 'gt:from', 'max:' . $count],
+            'target' => ['required', 'integer', 'in:1500,3000,5000'],
+            'previous' => ['nullable', 'string', 'max:200'],
+            'continued' => ['nullable', 'boolean'],
+            'provider' => ['nullable', 'in:claude,gemini,local'],
+        ]);
+
+        $options = $this->titleProviders($ai);
+        $provider = $data['provider'] ?? $ai->defaultProvider();
+        abort_unless($provider && ($options[$provider]['ready'] ?? false), 422, __('No AI provider is configured.'));
+        if ($options[$provider]['online'] === false) {
+            return response()->json(['message' => __('Processing machine is offline: connect it, or choose another assistant')], 422);
+        }
+
+        try {
+            $result = $sections->window(
+                $paragraphs,
+                (int) $data['from'],
+                (int) $data['to'],
+                (int) $data['target'],
+                $site->normalizeLanguage($book->book_language) ?? 'Arabic',
+                $provider,
+                $data['previous'] ?? null,
+                (bool) ($data['continued'] ?? false),
+            );
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 502);
+        }
+
+        return response()->json($result + [
             'provider' => $options[$provider]['label'] . ' (' . $options[$provider]['model'] . ')',
         ]);
     }

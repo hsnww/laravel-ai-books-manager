@@ -1392,5 +1392,16 @@
     "Comments to review": "تعليقات للمراجعة",
     "Waiting for approval": "بانتظار الموافقة",
     "Ratings this week": "تقييمات هذا الأسبوع",
-    "Average :stars stars": "المتوسط :stars نجوم"
+    "Average :stars stars": "المتوسط :stars نجوم",
+    "Section size": "حجم القسم",
+    "Stop": "إيقاف",
+    "Stopping...": "جارٍ الإيقاف...",
+    "Suggest thematic sections": "اقتراح تقسيم موضوعي",
+    "Remove the suggested sections": "إزالة الأقسام المقترحة",
+    "AI reads every chapter longer than one and a half times the chosen size and suggests where its topic changes, with a title for each new section. Existing chapter starts are kept. Suggested sections are marked in violet: remove any you do not want, then save.": "يقرأ الذكاء الاصطناعي كل فصل يزيد طوله على مرة ونصف من الحجم المختار (بالكلمات)، ويقترح مواضع انتقال الموضوع فيه مع عنوان لكل قسم جديد. بدايات الفصول الحالية تبقى كما هي. الأقسام المقترحة مميزة باللون البنفسجي: احذف ما لا تريده ثم احفظ.",
+    "Section suggested by AI": "قسم مقترح بالذكاء الاصطناعي",
+    "No chapter is long enough to split at this size.": "لا يوجد فصل طويل بما يكفي للتقسيم بهذا الحجم.",
+    ":count sections suggested": "اقتُرح :count قسمًا",
+    "Could not get sections.": "تعذّر الحصول على اقتراح التقسيم.",
+    "Stopped before the end.": "توقف قبل النهاية."
 }
