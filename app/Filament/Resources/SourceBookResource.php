@@ -63,11 +63,34 @@ class SourceBookResource extends Resource
         ];
     }
 
+    public static function siteStatusLabels(): array
+    {
+        return [
+            'none' => __('Not imported'),
+            'hidden' => __('Hidden from visitors'),
+            'unlisted' => __('Published, not listed yet'),
+            'listed' => __('Published'),
+        ];
+    }
+
+    /** حالة الكتاب المستورد عند الزوار، بنفس شروط Book::scopeListed (منشور + معلومات + غلاف) */
+    public static function siteStatus(SourceBook $r): string
+    {
+        $book = $r->book;
+
+        return match (true) {
+            ! $book => 'none',
+            ! $book->is_published => 'hidden',
+            $book->bookInfos->isEmpty() || ! $book->covers_exists => 'unlisted',
+            default => 'listed',
+        };
+    }
+
     public static function table(Table $table): Table
     {
         return $table
             ->defaultSort('id', 'desc')
-            ->modifyQueryUsing(fn ($query) => $query->with('book.bookInfos'))
+            ->modifyQueryUsing(fn ($query) => $query->with(['book' => fn ($q) => $q->with('bookInfos')->withExists('covers')]))
             ->poll(fn () => SourceBook::whereIn('status', ['queued', 'downloading'])->exists()
                 || \App\Services\StandardEbooksService::status()['running'] ? '10s' : null)
             ->columns([
@@ -118,9 +141,36 @@ class SourceBookResource extends Resource
                     })
                     ->tooltip(fn (SourceBook $r) => $r->error)
                     ->description(fn (SourceBook $r) => $r->progressNote()),
+                // هل نُشر الكتاب المستورد للزوار؟ (الحالة أعلاه تخص الجلب فقط)
+                Tables\Columns\TextColumn::make('site_status')
+                    ->label(__('On the site'))
+                    ->badge()
+                    ->state(fn (SourceBook $r) => self::siteStatus($r))
+                    ->formatStateUsing(fn ($state) => self::siteStatusLabels()[$state] ?? $state)
+                    ->color(fn ($state) => match ($state) {
+                        'listed' => 'success',
+                        'unlisted' => 'warning',
+                        'hidden' => 'danger',
+                        default => 'gray',
+                    })
+                    ->tooltip(fn ($state) => match ($state) {
+                        'unlisted' => __('Published, but not in the book lists until it has a cover and book info.'),
+                        default => null,
+                    }),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('status')->label(__('Status'))->options(self::statusLabels()),
+                Tables\Filters\SelectFilter::make('site_status')
+                    ->label(__('On the site'))
+                    ->options(self::siteStatusLabels())
+                    ->query(fn ($query, array $data) => match ($data['value'] ?? null) {
+                        'none' => $query->whereDoesntHave('book'),
+                        'hidden' => $query->whereHas('book', fn ($b) => $b->where('is_published', false)),
+                        'unlisted' => $query->whereHas('book', fn ($b) => $b->where('is_published', true)
+                            ->where(fn ($w) => $w->whereDoesntHave('bookInfos')->orWhereDoesntHave('covers'))),
+                        'listed' => $query->whereHas('book', fn ($b) => $b->listed()),
+                        default => $query,
+                    }),
                 Tables\Filters\Filter::make('subject')
                     ->form([Forms\Components\TextInput::make('subject')->label(__('Subjects'))])
                     ->query(fn ($query, array $data) => filled($data['subject'] ?? null)

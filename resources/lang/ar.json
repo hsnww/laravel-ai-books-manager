@@ -1403,5 +1403,10 @@
     "No chapter is long enough to split at this size.": "لا يوجد فصل طويل بما يكفي للتقسيم بهذا الحجم.",
     ":count sections suggested": "اقتُرح :count قسمًا",
     "Could not get sections.": "تعذّر الحصول على اقتراح التقسيم.",
-    "Stopped before the end.": "توقف قبل النهاية."
+    "Stopped before the end.": "توقف قبل النهاية.",
+    "On the site": "على الموقع",
+    "Not imported": "لم يُستورد",
+    "Hidden from visitors": "مخفي عن الزوار",
+    "Published, not listed yet": "منشور، لا يظهر في القوائم بعد",
+    "Published, but not in the book lists until it has a cover and book info.": "منشور برابطه المباشر، لكنه لا يظهر في قوائم الكتب حتى يكون له غلاف ومعلومات كتاب."
 }

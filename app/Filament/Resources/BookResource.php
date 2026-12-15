@@ -127,6 +127,8 @@ class BookResource extends Resource
     {
         return $table
             ->modifyQueryUsing(fn ($query) => $query->with(['bookInfos', 'categories', 'series']))
+            // الأحدث أولًا (كان بلا فرز فتظهر الكتب الجديدة في آخر صفحة)
+            ->defaultSort('created_at', 'desc')
             ->columns([
                 // عنوان الكتاب بلغته الأصلية والعنوان الفرعي تحته (البحث في العناوين بكل اللغات)
                 Tables\Columns\TextColumn::make('book_title')
