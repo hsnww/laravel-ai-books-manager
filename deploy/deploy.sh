@@ -24,7 +24,7 @@ ssh "$HOST" "mkdir -p ~/$DIR && test -f ~/$DIR/.env" || {
     echo "لا يوجد ~/$DIR/.env على الخادم. أنشئه من deploy/env.production.example أولًا." >&2
     exit 1
 }
-scp deploy/docker-compose.prod.yml "$HOST:~/$DIR/docker-compose.prod.yml"
+scp deploy/docker-compose.prod.yml deploy/replace-workers.sh "$HOST:~/$DIR/"
 
 echo "== نقل الصورة (مضغوطة)"
 docker save "$IMAGE" | gzip -1 | ssh "$HOST" 'gunzip | docker load'
@@ -34,16 +34,18 @@ echo "== تشغيل الموقع أولًا"
 # طوال الانتظار. فتُستبدل حاوية الموقع وحدها أولًا، ثم العمّال (والموقع يعمل).
 ssh "$HOST" "cd ~/$DIR && docker compose -f docker-compose.prod.yml up -d --no-deps app"
 
-echo "== استبدال العمّال (قد ينتظر حتى تنتهي المهمة الجارية)"
+echo "== استبدال العمّال: المحليون أولًا خلال دقيقة، ثم الباقون (قد ينتظرون حتى تنتهي مهمتهم الجارية)"
 # يعمل على الخادم منفصلًا عن جلسة SSH: انقطاع الاتصال أثناء الانتظار الطويل كان يوقف الأمر في منتصفه،
-# فتبقى حاويات العمّال "Created" دون تشغيل ويتوقف الطابور بصمت (2026-12-11)
-ssh "$HOST" "cd ~/$DIR && nohup sh -c 'docker compose -f docker-compose.prod.yml up -d --remove-orphans; docker compose -f docker-compose.prod.yml up -d; docker image prune -f' > deploy-workers.log 2>&1 < /dev/null &"
+# فتبقى حاويات العمّال "Created" دون تشغيل ويتوقف الطابور بصمت (2026-12-11). الخطوات في deploy/replace-workers.sh
+ssh "$HOST" "cd ~/$DIR && nohup sh replace-workers.sh > deploy-workers.log 2>&1 < /dev/null &"
 
 echo "== التحقق من تشغيل كل الحاويات"
 # ننتظر حتى لا تبقى حاوية لم تُشغَّل (Created/Exited/Restarting)، ونعيد التشغيل إن انتهى الأمر وبقي منها شيء
+# (BUSY طوال السكربت كله لا أوامر compose وحدها: بين خطوتيه يكون العمّال المحليون موقوفين عمدًا،
+#  وتشغيلهم من هنا قبل تحرير مهامهم يعطي المهمة الجارية لعاملين)
 for i in $(seq 1 80); do
     sleep 30
-    state=$(ssh -o ServerAliveInterval=15 "$HOST" "cd ~/$DIR && docker compose -f docker-compose.prod.yml ps -a --format '{{.Name}} {{.State}}'; pgrep -f '[d]ocker compose -f docker-compose.prod.yml up' >/dev/null && echo BUSY || true") || continue
+    state=$(ssh -o ServerAliveInterval=15 "$HOST" "cd ~/$DIR && docker compose -f docker-compose.prod.yml ps -a --format '{{.Name}} {{.State}}'; pgrep -f '[r]eplace-workers.sh' >/dev/null && echo BUSY || true") || continue
     if echo "$state" | grep -q BUSY; then
         echo "  ... ما زال الاستبدال جاريًا ($((i / 2)) د)"
         continue
