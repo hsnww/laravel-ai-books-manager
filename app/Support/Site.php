@@ -21,6 +21,12 @@ class Site
         return self::pick('name', $locale) ?: 'Nibras Books';
     }
 
+    /** الاسم القصير للعناوين والجمل: "نبراس | Nibras" ← "نبراس" */
+    public static function shortName(?string $locale = null): string
+    {
+        return trim(explode('|', self::name($locale))[0]) ?: self::name($locale);
+    }
+
     /** عبارة قصيرة تحت الاسم في رأس الموقع */
     public static function tagline(?string $locale = null): string
     {

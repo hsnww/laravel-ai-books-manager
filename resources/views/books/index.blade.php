@@ -5,12 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ __('Library') }} - {{ \App\Support\Site::name() }}</title>
-    <meta name="description" content="{{ \App\Support\Site::description() }}">
+    @php
+        // لكل تصنيف ولكل صفحة عنوان ووصف خاصان (كانت كلها تحمل وصف الرئيسية نفسه، وBing يعدّه تكرارًا)
+        $pageSuffix = $books->currentPage() > 1 ? ' — ' . __('Page :number', ['number' => $books->currentPage()]) : '';
+        $metaTitle = ($category ? __(':category books', ['category' => $category->name()]) . ' — ' . __('Library')
+                : __('Library') . (\App\Support\Site::tagline() !== '' ? ' — ' . \App\Support\Site::tagline() : ''))
+            . $pageSuffix . ' | ' . \App\Support\Site::shortName();
+        $metaDescription = ($category
+            ? __('Summaries, key ideas and articles of :category books on :site, in many languages.', ['category' => $category->name(), 'site' => \App\Support\Site::shortName()])
+            : __('Browse :count books on :site: summaries, key ideas, reading guides and articles, in many languages.', ['count' => number_format($books->total()), 'site' => \App\Support\Site::shortName()]))
+            . ($books->currentPage() > 1 ? ' ' . __('Page :number', ['number' => $books->currentPage()]) . '.' : '');
+    @endphp
+    <title>{{ $metaTitle }}</title>
+    <meta name="description" content="{{ $metaDescription }}">
     {{-- الرابط القانوني: التصنيف ورقم الصفحة فقط (البحث و/books/ ومعاملات اللغة نسخ من الصفحة نفسها) --}}
     <link rel="canonical" href="{{ route('books.index', array_filter(['category' => is_string($c = request()->query('category')) && $c !== '' ? $c : null, 'page' => (int) request()->query('page') > 1 ? (int) request()->query('page') : null])) }}">
     <meta property="og:site_name" content="{{ \App\Support\Site::name() }}">
-    <meta property="og:description" content="{{ \App\Support\Site::description() }}">
+    <meta property="og:description" content="{{ $metaDescription }}">
 
     <!-- Fonts -->
     @include('partials.fonts')

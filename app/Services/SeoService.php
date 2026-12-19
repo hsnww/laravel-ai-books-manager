@@ -16,6 +16,9 @@ class SeoService
     /** حد Google العملي لعرض الوصف في النتائج */
     private const DESCRIPTION_LENGTH = 160;
 
+    /** ما تعرضه نتائج البحث من العنوان تقريبًا */
+    private const TITLE_LENGTH = 60;
+
     /** @var array<string, Collection<string, SeoMeta>> */
     private array $overrides = [];
 
@@ -42,7 +45,8 @@ class SeoService
     {
         $override = $this->override($book, $language, $type, $key);
 
-        $title = $this->clean($override?->title) ?: $this->clean($page['title']);
+        // عنوان كتبه المحرر يبقى كما هو؛ المولَّد يُكمَّل باسم المؤلف واسم الموقع
+        $title = $this->clean($override?->title) ?: $this->completeTitle($book, $language, $this->clean($page['title']));
         $description = $this->clean($override?->description) ?: $this->clean($page['description'] ?? '');
         $keywords = $this->clean($override?->keywords)
             ?: collect($page['keywords'] ?? [])->map(fn ($k) => $this->clean($k))
@@ -83,6 +87,34 @@ class SeoService
             'modified' => $page['modified'] ?? null,
             'schema' => $schema,
         ];
+    }
+
+    /**
+     * عناوين الصفحات كانت قصيرة ("Summary of the book Hamlet"، 26 حرفًا) وBing يعدّها ضعيفة.
+     * يُضاف اسم المؤلف (كلمة بحث شائعة) إن لم يكن في العنوان، ثم اسم الموقع، كلٌّ ما دام العنوان
+     * لا يتجاوز ~60 حرفًا (ما تعرضه نتائج البحث). العنوان الطويل أصلًا يبقى كما هو.
+     */
+    public function completeTitle(Book $book, string $language, string $title): string
+    {
+        $author = $this->clean($this->site->info($book, $language)?->author);
+        if ($author !== '' && mb_stripos($title, $author) === false
+            && mb_strlen($title) + mb_strlen($author) + 3 <= self::TITLE_LENGTH) {
+            $title .= " — {$author}";
+        }
+
+        $brand = $this->brand($language);
+        if ($brand !== '' && mb_stripos($title, $brand) === false
+            && mb_strlen($title) + mb_strlen($brand) + 3 <= self::TITLE_LENGTH) {
+            $title .= " | {$brand}";
+        }
+
+        return $title;
+    }
+
+    /** اسم الموقع القصير بلغة الصفحة: "نبراس | Nibras" ← "نبراس" */
+    private function brand(string $language): string
+    {
+        return \App\Support\Site::shortName($language === 'Arabic' ? 'ar' : 'en');
     }
 
     /** هل منع المحرر فهرسة هذه الصفحة؟ (لخريطة الموقع) */

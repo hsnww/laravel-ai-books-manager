@@ -5,13 +5,20 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ \App\Support\Site::name() }}</title>
-    <meta name="description" content="{{ \App\Support\Site::description() }}">
+    @php
+        // العنوان كان اسم الموقع وحده (14 حرفًا) والوصف قصيرًا: يضاف الشعار وأرقام المكتبة
+        $metaTitle = trim(\App\Support\Site::name() . (\App\Support\Site::tagline() !== '' ? ' — ' . \App\Support\Site::tagline() : ''));
+        $metaDescription = trim(\App\Support\Site::description() . ' ' . __(':books books in :languages languages, with :summaries summaries.', [
+            'books' => number_format($totals['books']), 'languages' => $totals['languages'], 'summaries' => number_format($totals['summaries']),
+        ]));
+    @endphp
+    <title>{{ $metaTitle }}</title>
+    <meta name="description" content="{{ $metaDescription }}">
     {{-- الرابط القانوني: / و /index.php و ?lang=... صفحة واحدة عند Google --}}
     <link rel="canonical" href="{{ route('home') }}">
     <meta property="og:site_name" content="{{ \App\Support\Site::name() }}">
-    <meta property="og:title" content="{{ \App\Support\Site::name() }}">
-    <meta property="og:description" content="{{ \App\Support\Site::description() }}">
+    <meta property="og:title" content="{{ $metaTitle }}">
+    <meta property="og:description" content="{{ $metaDescription }}">
 
         <!-- Fonts -->
         @include('partials.fonts')

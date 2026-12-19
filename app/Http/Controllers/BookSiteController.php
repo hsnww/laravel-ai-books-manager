@@ -128,8 +128,9 @@ class BookSiteController extends Controller
             : ($chapter->has_key_points ? $this->site->url($book, $language, 'key_point', $chapter) : $url));
 
         $seo = $this->seo->page($book, $language, 'chapter', (string) $number, [
-            'title' => "{$chapter->title} — {$title}",
-            'description' => $this->seo->describe($chapter->summary ?? $chapter->body ?? $chapter->key_points),
+            'title' => $this->withBookTitle($chapter->title, $title, $chapter->title),
+            // من نص الفصل نفسه: الملخص وصفُ صفحة الملخص، وتكراره هنا يجعل الصفحتين بوصف واحد
+            'description' => $this->seo->describe($chapter->body ?? $chapter->summary ?? $chapter->key_points),
             'keywords' => [$chapter->title, $title, $this->site->info($book, $language)?->author, __('Chapter')],
             'type' => 'article',
             'canonical' => $canonical,
@@ -240,7 +241,7 @@ class BookSiteController extends Controller
         $keywords = array_map('trim', explode(',', (string) $item->seo_keywords));
 
         $seo = $this->seo->page($book, $language, 'article', (string) $item->id, [
-            'title' => "{$item->title} — {$title}",
+            'title' => $this->withBookTitle($item->title, $title, $item->title),
             'description' => $this->seo->describe($item->article_content),
             'keywords' => [...$keywords, $title, __('Article')],
             'type' => 'article',
@@ -362,7 +363,8 @@ class BookSiteController extends Controller
 
         $seo = $this->seo->page($book, $language, $page, '', [
             'title' => $heading,
-            'description' => $this->seo->describe($overviewText ?: $chapters->first()?->{$field}),
+            // بلا خلاصة للكتاب: عناوين الفصول (ملخص الفصل الأول وصفُ صفحته هو، فلا يتكرر هنا)
+            'description' => $this->seo->describe($overviewText ?: $heading . ': ' . $chapters->pluck('title')->implode($language === 'Arabic' ? '، ' : ', ')),
             'keywords' => [$heading, $title, $this->site->info($book, $language)?->author, $kind === 'summary' ? __('Summary') : __('Key points')],
             'alternates' => $this->alternates($book, fn (string $l) => $this->site->outline($book, $l)->contains($flag, true)
                 ? $this->site->url($book, $l, $page) : null),
@@ -414,7 +416,7 @@ class BookSiteController extends Controller
         $modified = $kind === 'summary' ? $chapter->summary_updated_at : $chapter->key_points_updated_at;
 
         $seo = $this->seo->page($book, $language, $kind, (string) $number, [
-            'title' => "{$heading} — {$title}",
+            'title' => $this->withBookTitle($heading, $title, $chapter->title),
             'description' => $this->seo->describe($chapter->{$field}),
             'keywords' => [$chapter->title, $title, $kind === 'summary' ? __('Summary') : __('Key points'), $this->site->info($book, $language)?->author],
             'type' => 'article',
@@ -527,6 +529,15 @@ class BookSiteController extends Controller
             : null;
 
         return $original ? $this->site->url($book, $own, 'chapter', $original) : null;
+    }
+
+    /**
+     * "Hamlet - Scene II — Hamlet": اسم الكتاب لا يتكرر إن بدأ به عنوان الفصل (المساحة لاسم المؤلف).
+     * البداية لا مجرد الورود: "Hamlet's first soliloquy" فصل لا يدل وحده على الكتاب.
+     */
+    private function withBookTitle(string $text, string $bookTitle, string $itemTitle): string
+    {
+        return $bookTitle === '' || mb_stripos(ltrim($itemTitle), $bookTitle) === 0 ? $text : "{$text} — {$bookTitle}";
     }
 
     private function bookTitle(Book $book, string $language): string
