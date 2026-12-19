@@ -528,7 +528,7 @@ class BookSiteService
         // المدير ورافع الكتاب يريان نصوصًا لا يراها الزائر (textVisible)، فللمسجّل أرقامه، وللزوار جميعًا أرقام واحدة
         $audience = auth()->id() ?? 'guest';
 
-        return \Illuminate\Support\Facades\Cache::remember("site:totals:{$audience}", 3600, function () {
+        return \Illuminate\Support\Facades\Cache::remember("site:totals:v2:{$audience}", 3600, function () {
             $books = Book::published()->get();
             $chapters = 0;
             $languages = [];
@@ -543,7 +543,9 @@ class BookSiteService
             }
 
             return [
-                'books' => $books->count(),
+                // عدد الكتب كما في المكتبة: الظاهر للزوار (بغلاف ومعلومات)، والكتاب متعدد الأجزاء كتاب واحد.
+                // كان عدّ كل المنشور (كل جزء كتابًا) فتقول الرئيسية 89 والمكتبة 75
+                'books' => Book::listed()->oneCardPerSeries()->count(),
                 'chapters' => $chapters,
                 'languages' => count($languages),
                 'summaries' => SummarizedText::whereIn('book_id', $books->pluck('id'))->count(),
