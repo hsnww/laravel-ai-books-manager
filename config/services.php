@@ -155,4 +155,13 @@ return [
         'timeout' => env('PYTHON_TIMEOUT', 900),
     ],
 
+    // زواحف محظورة (BlockAbusiveClients): تتنكر في هيئة متصفحات وتتجاهل robots.txt. سجلات 2026-12-19:
+    //  35.209.96.72: خادم على Google Cloud (ليس Googlebot)، 31 ألف طلب في 13 ساعة (84% من الزيارات)
+    //  47.79/47.82: Alibaba Cloud سنغافورة، عنوان جديد لكل صفحة ومُحيل مزوّر؛ أغلب "مستخدمي" GA الوهميين
+    // عناوين إضافية مفصولة بفواصل في BLOCKED_IPS
+    'blocked_clients' => array_values(array_filter(array_merge(
+        ['35.209.96.72', '47.79.0.0/16', '47.82.0.0/16'],
+        array_map('trim', explode(',', (string) env('BLOCKED_IPS', '')))
+    ))),
+
 ];

@@ -65,6 +65,13 @@ class CachePublicPage
             return null;
         }
 
+        // الصفحة تحمل روابط مطلقة (canonical وhreflang وكل الروابط) مبنية من عنوان الطلب: طلب على
+        // 127.0.0.1:8100 كان يخزّنها بروابط 127.0.0.1 فتُقدَّم هكذا لـ Google (2026-12-19).
+        // فلا تُخزن ولا تُقدَّم من المخزن إلا على العنوان الرسمي APP_URL
+        if (rtrim($request->getSchemeAndHttpHost(), '/') !== rtrim((string) config('app.url'), '/')) {
+            return null;
+        }
+
         $route = $request->route();
         $name = (string) $route?->getName();
         $isBook = str_starts_with($name, 'books.site.');
