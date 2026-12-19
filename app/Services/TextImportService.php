@@ -112,13 +112,33 @@ class TextImportService
         return $written;
     }
 
-    /** نفس تسمية ملفات أجزاء PDF (BookPart::baseName): 0003_عنوان_الفصل.txt */
+    /**
+     * اسم ملف الفصل: 0003_عنوان_الفصل.txt. يُحذف التشكيل العربي والتطويل، وتبقى علامات
+     * الحروف في اللغات الأخرى (حركات الهندية مثلًا جزء من الكلمة). كانت العلامات تصير "_"
+     * فيصير "فَصْلٌ" عنوانًا مقطّعًا "ف ص ل" (انظر legacyFileName).
+     */
     public function fileName(int $number, string $title): string
+    {
+        $title = self::stripArabicMarks($title);
+        $title = preg_replace('/[^\p{L}\p{M}\p{N}\-]+/u', '_', $title);
+        $title = trim(preg_replace('/_+/', '_', $title), '_') ?: 'part';
+
+        return sprintf('%04d_%s.txt', $number, mb_substr($title, 0, 80));
+    }
+
+    /** التسمية القديمة (قبل حذف التشكيل): لتعرّف الملفات التي قطّعتها وإصلاحها */
+    public function legacyFileName(int $number, string $title): string
     {
         $title = preg_replace('/[^\p{L}\p{N}\-]+/u', '_', $title);
         $title = trim(preg_replace('/_+/', '_', $title), '_') ?: 'part';
 
         return sprintf('%04d_%s.txt', $number, mb_substr($title, 0, 80));
+    }
+
+    /** يحذف الحركات وعلامات القرآن والتطويل من النص العربي */
+    public static function stripArabicMarks(string $text): string
+    {
+        return preg_replace('/[\x{0610}-\x{061A}\x{064B}-\x{065F}\x{0670}\x{06D6}-\x{06ED}\x{0640}]/u', '', $text);
     }
 
     // ---------------------------------------------------------------------

@@ -118,11 +118,38 @@ class BookImportController extends Controller
             ]);
         }
 
+        // إعادة كتابة فصول كتاب معالَج: مخرجاته للفصول القديمة تُحذف (بعد تحذير ونسخة احتياطية)
+        // ثم تُعالج الفصول الجديدة
+        $reset = app(\App\Services\OutputsResetService::class);
+        $reprocess = null;
+        if ($currentFiles !== []) {
+            try {
+                $reset->assertIdle($book);
+            } catch (RuntimeException $e) {
+                return response()->json(['message' => $e->getMessage()], 409);
+            }
+            if ($confirm = $reset->guard($request, $book)) {
+                return $confirm;
+            }
+            $reprocess = $reset->reprocessOptions($request, $book);
+        }
+
         $files = $this->import->write($book->book_identify, $path, $parts);
         app(\App\Services\FileManagerService::class)->syncBook($book->book_identify);
 
+        $message = __(':count chapter files were created.', ['count' => count($files)]);
+        $runUrl = null;
+        if ($currentFiles !== [] && $request->boolean('reset.confirmed')) {
+            $backup = collect(glob($this->chapters->directory($book->book_identify) . '/backup_import_*', GLOB_ONLYDIR) ?: [])->sort()->last()
+                ?? $this->chapters->directory($book->book_identify) . '/backup_import_' . date('Y-m-d_H-i-s');
+            $after = $reset->afterSplit($book, $backup, $reprocess, auth()->id());
+            $message = trim($message . ' ' . $after['message']);
+            $runUrl = $after['run_url'];
+        }
+
         return response()->json([
-            'message' => __(':count chapter files were created.', ['count' => count($files)]),
+            'message' => $message,
+            'run_url' => $runUrl,
             'files' => $files,
             'process_url' => route('ai-processor.show', $book->book_identify),
             'files_url' => route('file-manager.show', $book->book_identify),

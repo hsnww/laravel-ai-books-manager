@@ -52,7 +52,8 @@ class FileManagerService
                 $message .= ' ' . __(':count outputs of the split file covered the whole text before splitting; reprocess its parts.', ['count' => $result['stale']]);
             }
 
-            return ['success' => true, 'message' => $message, 'chapters' => $result['parts']];
+            return ['success' => true, 'message' => $message, 'chapters' => $result['parts'], 'backup' => $result['backup'],
+                'count' => count($result['parts'])];
         } catch (\RuntimeException $e) {
             return ['success' => false, 'message' => $e->getMessage()];
         } catch (\Exception $e) {
@@ -402,7 +403,10 @@ class FileManagerService
         }
 
         // تغيّرت ملفات الفصول: فهرس البحث يُعاد بناؤه (مرة واحدة بعد دقيقة)
-        \App\Jobs\ReindexBookJob::schedule(\App\Models\Book::where('book_identify', $bookId)->value('id'));
+        $id = \App\Models\Book::where('book_identify', $bookId)->value('id');
+        \App\Jobs\ReindexBookJob::schedule($id);
+        // وصفحاته المخزنة (عناوين الفصول وترتيبها من أسماء الملفات)
+        \App\Support\PageCache::bumpBook($id);
 
         return $stats;
     }

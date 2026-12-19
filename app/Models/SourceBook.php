@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** كتاب في مصدر خارجي (Standard Ebooks) جُمعت معلوماته، وقد يُجلب نصه إلى النظام */
+/** كتاب في مصدر خارجي (Standard Ebooks أو LoveRead) جُمعت معلوماته، وقد يُجلب نصه إلى النظام */
 class SourceBook extends Model
 {
     public const STATUSES = ['new', 'queued', 'downloading', 'imported', 'failed'];
@@ -38,7 +38,9 @@ class SourceBook extends Model
                 $this->scheduled_at && $this->scheduled_at->lt(now()->subMinutes(2)) => __('Waiting for the queue worker since :time. Make sure the queue is running.', ['time' => $this->scheduled_at->diffForHumans()]),
                 default => __('Starting now…'),
             },
-            'downloading' => __('Started :time. Usually under a minute.', ['time' => ($this->started_at ?? $this->updated_at)->diffForHumans()]),
+            'downloading' => $this->isLoveRead() && isset($this->raw['pages'])
+                ? __('Page :done of :total · started :time', ['done' => (int) ($this->raw['progress'] ?? 0), 'total' => (int) $this->raw['pages'], 'time' => ($this->started_at ?? $this->updated_at)->diffForHumans()])
+                : __('Started :time. Usually under a minute.', ['time' => ($this->started_at ?? $this->updated_at)->diffForHumans()]),
             'imported' => __(':count chapters', ['count' => (int) $this->sections]) . ' · ' . ($this->downloaded_at ?? $this->updated_at)->diffForHumans()
                 . ' · ' . ($this->hasArabicInfo() ? __('Arabic info ✓') : __('No Arabic info yet')),
             'failed' => __('Failed :time. Hover for the reason; you can fetch again.', ['time' => $this->updated_at->diffForHumans()]),
@@ -71,6 +73,10 @@ class SourceBook extends Model
      */
     public function isTranslated(): bool
     {
+        // LoveRead: مؤلف لا يكتب بالروسية في ويكي بيانات، فالنص الروسي ترجمة (مترجمها غير معروف)
+        if ($this->isLoveRead()) {
+            return ($this->raw['original_russian'] ?? null) === false;
+        }
         if (! empty($this->translators)) {
             return true;
         }
@@ -84,6 +90,20 @@ class SourceBook extends Model
     {
         $until = Book::protectedUntilYear($this->author_death_year, 'en');
 
-        return $until !== null && $until < (int) date('Y') && ! $this->isTranslated();
+        // LoveRead: لا يُعد ملكًا عامًا إلا إن ثبت أن المؤلف يكتب بالروسية (النص أصلي لا ترجمة)
+        $original = $this->isLoveRead() ? ($this->raw['original_russian'] ?? null) === true : ! $this->isTranslated();
+
+        return $until !== null && $until < (int) date('Y') && $original;
+    }
+
+    public function isLoveRead(): bool
+    {
+        return $this->source === \App\Services\LoveReadService::SOURCE;
+    }
+
+    /** التصنيفات بالعربية إن تُرجمت (LoveRead)، وإلا كما في المصدر */
+    public function subjectLabels(): array
+    {
+        return ($this->raw['subjects_ar'] ?? null) ?: ($this->subjects ?? []);
     }
 }

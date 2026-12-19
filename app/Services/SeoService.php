@@ -116,6 +116,12 @@ class SeoService
         ];
     }
 
+    /** يفرّغ إعدادات SEO المحفوظة في الذاكرة (خريطة الموقع تمر على كل الكتب في طلب واحد) */
+    public function forgetMemo(): void
+    {
+        $this->overrides = [];
+    }
+
     private function override(Book $book, string $language, string $type, string $key): ?SeoMeta
     {
         $cacheKey = $book->id . '|' . $language;

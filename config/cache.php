@@ -105,4 +105,10 @@ return [
 
     'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'laravel')).'-cache-'),
 
+    // الصفحات العامة المخزنة كاملة للزوار (App\Support\PageCache)
+    'pages' => [
+        'enabled' => (bool) env('PAGE_CACHE', true),
+        'path' => storage_path('framework/cache/pages'),
+    ],
+
 ];

@@ -137,6 +137,7 @@ Route::prefix('file-manager')->middleware(['auth', 'can:manage-books', App\Http\
     Route::post('/{bookId}/import-whole', [FileManagerController::class, 'importWhole'])->name('file-manager.import-whole');
     Route::get('/{bookIdentify}/titles', [App\Http\Controllers\ChapterTitlesController::class, 'index'])->name('file-manager.titles');
     Route::post('/{bookIdentify}/titles/suggest', [App\Http\Controllers\ChapterTitlesController::class, 'suggest'])->middleware('throttle:10,1')->name('file-manager.titles.suggest');
+    Route::post('/{bookIdentify}/titles/restore', [App\Http\Controllers\ChapterTitlesController::class, 'restore'])->name('file-manager.titles.restore');
     Route::post('/{bookIdentify}/titles', [App\Http\Controllers\ChapterTitlesController::class, 'update'])->name('file-manager.titles.update');
 });
 

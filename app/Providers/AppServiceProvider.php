@@ -11,6 +11,7 @@ use App\Models\EnhancedText;
 use App\Models\FormattingImprovedText;
 use App\Models\SummarizedText;
 use App\Models\TranslatedText;
+use App\Support\PageCache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 
@@ -47,5 +48,29 @@ class AppServiceProvider extends ServiceProvider
             }
         });
         Book::deleted(fn (Book $book) => DB::table('search_chunks')->where('book_id', $book->id)->delete());
+
+        // الصفحات المخزنة (PageCache): تغيّر محتوى كتاب يبطل صفحاته فورًا. الرئيسية والمكتبة لا تُبطَلان
+        // بكل مخرَج (المعالجة الدفعية تحفظ مخرجًا كل ثوانٍ فلا تبقى لهما نسخة): أعدادهما تتأخر حتى
+        // نصف ساعة (LISTING_TTL)، ونشر كتاب أو إخفاؤه أو غلافه يبطلهما فورًا
+        foreach ([...self::INDEXED, \App\Models\SeoMeta::class, \App\Models\Rating::class, \App\Models\Comment::class] as $model) {
+            $model::saved(fn ($row) => PageCache::bumpBook($row->book_id));
+            $model::deleted(fn ($row) => PageCache::bumpBook($row->book_id));
+        }
+        foreach (['saved', 'deleted'] as $event) {
+            \App\Models\BookCover::$event(function ($cover) {
+                PageCache::bumpBook($cover->book_id);
+                PageCache::bumpListing();
+            });
+        }
+        Book::saved(function (Book $book) {
+            PageCache::bumpBook($book->id);
+            PageCache::bumpListing();
+        });
+        Book::deleted(fn () => PageCache::bumpListing());
+        // إعدادات الموقع والتصنيفات والسلاسل تظهر في كل مكان
+        foreach ([\App\Models\SiteSetting::class, \App\Models\Category::class, \App\Models\BookSeries::class] as $model) {
+            $model::saved(fn () => PageCache::bumpAll());
+            $model::deleted(fn () => PageCache::bumpAll());
+        }
     }
 }

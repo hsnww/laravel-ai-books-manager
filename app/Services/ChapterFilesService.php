@@ -175,6 +175,52 @@ class ChapterFilesService
     }
 
     /**
+     * يستعيد عناوين الملفات التي قطّعتها التسمية القديمة (حروف مشكولة صارت "ف_ص_ل"):
+     * يبحث في أول أسطر الفصل عن سطر تعطي التسمية القديمة منه اسم الملف نفسه بالضبط،
+     * فهو العنوان الأصلي، ويعيده دون تشكيل. لا يقترح شيئًا لملف لا يجد له مطابقة.
+     *
+     * @return array{titles: array<string, string>, unresolved: int}
+     */
+    public function restoreTitles(string $bookIdentify): array
+    {
+        $titles = [];
+        $unresolved = 0;
+
+        foreach ($this->files($bookIdentify) as $f) {
+            if ($f['number'] === null) {
+                continue;
+            }
+
+            $handle = fopen($this->path($bookIdentify, $f['file']), 'r');
+            $lines = [];
+            while ($handle && count($lines) < 5 && ($line = fgets($handle, 4096)) !== false) {
+                if (($line = trim($line)) !== '') {
+                    $lines[] = $line;
+                }
+            }
+            $handle && fclose($handle);
+
+            $found = null;
+            foreach ($lines as $line) {
+                // "[فصل ...]" أو بقية منها: قوس مربع واحد في الطرفين فقط (الأقواس الداخلية جزء من العنوان)
+                $line = trim(preg_replace(['/^\[/u', '/\]$/u'], '', $line));
+                if ($line !== '' && $this->import->legacyFileName($f['number'], $line) === $f['file']) {
+                    $found = trim(preg_replace('/\s+/u', ' ', TextImportService::stripArabicMarks($line)));
+                    break;
+                }
+            }
+
+            if ($found !== null && $this->import->fileName($f['number'], $found) !== $f['file']) {
+                $titles[$f['file']] = $found;
+            } elseif ($found === null && preg_match('/(?:^|_)(?:\p{L}_){3,}/u', preg_replace('/^\d+_/', '', $f['file']))) {
+                $unresolved++; // يبدو مقطّعًا ولم نجد عنوانه في النص
+            }
+        }
+
+        return ['titles' => $titles, 'unresolved' => $unresolved];
+    }
+
+    /**
      * ينفّذ خطة أسماء جاهزة (قديم ← جديد) على القرص ويحدّث روابط المخرجات.
      * تقبل السلاسل والتبديل (أ←ب، ب←ج) لأنها تمر بأسماء مؤقتة وتحدّث القاعدة دفعة واحدة.
      *
@@ -234,7 +280,7 @@ class ChapterFilesService
      * الأجزاء تأخذ رقم الملف وما يليه، والفصول اللاحقة تُزاح بعدد الأجزاء الزائدة
      * مع تحديث روابط مخرجاتها والفصول المخفية. فلا تتداخل الأرقام ولا يختل الترتيب.
      *
-     * @return array{parts: array<int, string>, shifted: int, stale: int}
+     * @return array{parts: array<int, string>, shifted: int, stale: int, backup: string}
      */
     public function split(Book $book, string $file, string $marker = '#####'): array
     {
@@ -296,7 +342,7 @@ class ChapterFilesService
                 ->where(fn ($q) => $q->where('original_file', $file)->orWhere('original_file', 'like', '%' . addcslashes($file, '%_\\') . '%'))
                 ->count());
 
-        return ['parts' => $parts, 'shifted' => count($plan), 'stale' => $stale];
+        return ['parts' => $parts, 'shifted' => count($plan), 'stale' => $stale, 'backup' => $backup];
     }
 
     /**

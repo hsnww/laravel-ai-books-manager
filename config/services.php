@@ -144,6 +144,11 @@ return [
     ],
 
     // مُفسّر Python المستخدم لاستخراج نص PDF (scripts/simple_extract.py)
+    // جلب الكتب من loveread.ec: مهلة بين طلبات الصفحات (بالثواني) حتى لا نثقل على الموقع
+    'loveread' => [
+        'delay' => (float) env('LOVEREAD_DELAY', 1.0),
+    ],
+
     'python' => [
         'binary' => env('PYTHON_BIN', PHP_OS_FAMILY === 'Windows' ? 'py' : 'python3'),
         // OCR للكتب الكبيرة قد يستغرق وقتًا طويلًا (بالثواني)

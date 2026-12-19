@@ -50,6 +50,14 @@ class ChapterTitlesController extends Controller
         return response()->json(['titles' => (object) $result, 'provider' => "{$info['label']} ({$info['model']})"]);
     }
 
+    /** عناوين مستعادة من أول أسطر الفصول للملفات التي قطّعت التسمية القديمة حروفها (لا يُحفظ شيء) */
+    public function restore(string $bookIdentify): JsonResponse
+    {
+        $book = $this->book($bookIdentify);
+
+        return response()->json($this->files->restoreTitles($book->book_identify));
+    }
+
     /** تطبيق العناوين: إعادة تسمية الملفات وتحديث روابط المخرجات */
     public function update(Request $request, string $bookIdentify): JsonResponse
     {

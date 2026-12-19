@@ -206,7 +206,7 @@ class StandardEbooksService
         $source->update(['status' => 'imported', 'error' => null, 'sections' => count($files)]);
 
         // معلومات الكتاب بالعربية في الخلفية (طابور ai)، فلا يتأخر الجلب ولا يفشل بسببها
-        \App\Jobs\TranslateSourceBookInfoJob::dispatch($source->id);
+        \App\Jobs\TranslateSourceBookInfoJob::dispatchFor($source);
 
         return $book;
     }

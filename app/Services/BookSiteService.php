@@ -316,6 +316,12 @@ class BookSiteService
      *
      * @return Collection<int, object>
      */
+    /** يفرّغ فصول الكتب المحفوظة في الذاكرة (خريطة الموقع تمر على كل الكتب في طلب واحد) */
+    public function forgetMemo(): void
+    {
+        $this->chapterCache = [];
+    }
+
     public function outline(Book $book, string $language): Collection
     {
         if (isset($this->chapterCache[$book->id . '|' . $language . '|1'])) {

@@ -174,7 +174,7 @@
                 <p x-show="!sameAsCurrent" class="text-xs text-amber-800 bg-amber-50 ring-1 ring-amber-200 rounded-lg p-2.5">
                     <i class="fas fa-exclamation-triangle me-1"></i>{{ __('This split differs from the current :count files. Saving rewrites the chapters from the original file and moves the current files to a backup folder; manual edits are lost.', ['count' => $existingCount]) }}
                     @if ($linkedOutputs)
-                        <strong class="block mt-1">{{ __(':count processing outputs are linked to the current files and will no longer match their chapters.', ['count' => $linkedOutputs]) }}</strong>
+                        <strong class="block mt-1">{{ __(':count processing outputs are linked to the current files. Saving a new split deletes them (after a confirmation, with a backup copy) and can reprocess the new chapters.', ['count' => $linkedOutputs]) }}</strong>
                     @endif
                 </p>
                 @if ($current['matched'] < $current['total'])
@@ -202,6 +202,9 @@
                 <div class="text-sm bg-green-50 ring-1 ring-green-200 rounded-lg p-3 space-y-2">
                     <p class="text-green-800 font-medium"><i class="fas fa-check-circle me-1"></i><span x-text="result.message"></span></p>
                     <div class="flex flex-wrap gap-2">
+                        <a x-show="result.run_url" :href="result.run_url" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-600 text-white hover:bg-green-700">
+                            <i class="fas fa-tasks"></i>{{ __('Follow the reprocessing') }}
+                        </a>
                         <a :href="result.process_url" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700">
                             <i class="fas fa-cogs"></i>{{ __('Go to AI processing') }}
                         </a>
@@ -551,7 +554,7 @@
                 this.namingNote = null;
             },
 
-            async save() {
+            async save(reset = null) {
                 const empty = this.chapters.find(c => !String(c.title ?? '').trim());
                 if (empty) { this.error = @js(__('Every chapter needs a title.')); this.jump(empty.start); return; }
 
@@ -565,11 +568,20 @@
                         body: JSON.stringify({
                             parts: this.chapters.map(c => ({ start: c.start, title: c.title.trim() })),
                             mode: this.sameAsCurrent ? 'rename' : 'rewrite',
+                            ...(reset ? { reset } : {}),
                         }),
                     });
                     const data = await res.json().catch(() => ({}));
+                    if (data.needs_reset) {
+                        // الكتاب معالَج: تحذير بما سيُحذف، ثم إعادة الحفظ بالتأكيد
+                        this.saving = false;
+                        const confirmed = await outputsResetDialog(data.reset);
+                        if (confirmed) return this.save(confirmed);
+                        return;
+                    }
                     if (!res.ok) throw new Error(data.message || @js(__('Saving failed.')));
                     this.result = data;
+                    if (data.run_url) setTimeout(() => { window.location.href = data.run_url; }, 2500);
                 } catch (e) {
                     this.error = e.message;
                 } finally {
@@ -579,5 +591,6 @@
         };
     }
 </script>
+@include('partials.outputs-reset-dialog')
 </body>
 </html>

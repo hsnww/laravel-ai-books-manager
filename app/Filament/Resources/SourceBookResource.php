@@ -27,6 +27,17 @@ class SourceBookResource extends Resource
 
     protected static ?int $navigationSort = 5;
 
+    /** مصدر الكتب في هذا الجدول (LoveReadBookResource يرث الجدول نفسه لكتب LoveRead) */
+    public static function source(): string
+    {
+        return 'standardebooks';
+    }
+
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->where('source', static::source());
+    }
+
     public static function canAccess(): bool
     {
         return Gate::allows('manage-books');
@@ -122,6 +133,7 @@ class SourceBookResource extends Resource
                     ->tooltip(fn (SourceBook $r) => $r->public_domain_note),
                 Tables\Columns\TextColumn::make('subjects')
                     ->label(__('Subjects'))
+                    ->state(fn (SourceBook $r) => $r->subjectLabels())
                     ->badge()
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('words')
@@ -189,10 +201,10 @@ class SourceBookResource extends Resource
                     ->icon('heroicon-o-language')
                     ->color('gray')
                     ->visible(fn (SourceBook $r) => $r->status === 'imported' && $r->book && ! $r->hasArabicInfo())
-                    ->requiresConfirmation()
                     ->modalDescription(__('The AI translates the title, author and the site description into Arabic in one small request, in the background. Ready within a minute.'))
-                    ->action(function (SourceBook $record) {
-                        \App\Jobs\TranslateSourceBookInfoJob::dispatch($record->id);
+                    ->form([self::providerField()])
+                    ->action(function (SourceBook $record, array $data) {
+                        \App\Jobs\TranslateSourceBookInfoJob::dispatchFor($record, $data['ai_provider']);
                         Notification::make()->title(__('Arabic info is being created in the background.'))->success()->send();
                     }),
                 Tables\Actions\Action::make('process')
@@ -204,9 +216,37 @@ class SourceBookResource extends Resource
             ])
             ->bulkActions([
                 self::downloadAction(Tables\Actions\BulkAction::make('download_selected')),
+                Tables\Actions\BulkAction::make('arabic_info_selected')
+                    ->label(__('Create Arabic info'))
+                    ->icon('heroicon-o-language')
+                    ->modalDescription(__('For the selected imported books that have no Arabic info yet. Runs in the background.'))
+                    ->form([self::providerField()])
+                    ->action(function (Collection $records, array $data) {
+                        $records->load('book.bookInfos');
+                        $todo = $records->filter(fn (SourceBook $r) => $r->status === 'imported' && $r->book && ! $r->hasArabicInfo());
+                        $todo->each(fn (SourceBook $r) => \App\Jobs\TranslateSourceBookInfoJob::dispatchFor($r, $data['ai_provider']));
+                        Notification::make()
+                            ->title(__('Arabic info is being created in the background.') . ' (' . $todo->count() . ')')
+                            ->color($todo->isNotEmpty() ? 'success' : 'warning')
+                            ->send();
+                    }),
                 Tables\Actions\DeleteBulkAction::make()
                     ->label(__('Remove from list')),
             ]);
+    }
+
+    /** اختيار المساعد الذي يكتب معلومات الكتاب بالعربية (Claude أو Gemini أو النموذج المحلي) */
+    public static function providerField(): Forms\Components\Select
+    {
+        $options = \App\Jobs\TranslateSourceBookInfoJob::providerOptions();
+        $default = app(\App\Services\AiProcessorService::class)->defaultProvider();
+
+        return Forms\Components\Select::make('ai_provider')
+            ->label(__('AI assistant for the Arabic info'))
+            ->options($options)
+            ->default(array_key_exists((string) $default, $options) ? $default : array_key_first($options))
+            ->selectablePlaceholder(false)
+            ->required();
     }
 
     /** "جلب النص" لكتاب أو لعدة كتب (توزَّع المهام زمنيًا بفترة الاسترخاء) */
@@ -224,6 +264,7 @@ class SourceBookResource extends Resource
                 $single ? null : Forms\Components\TextInput::make('delay')
                     ->label(__('Pause between books (seconds)'))
                     ->numeric()->minValue(0)->maxValue(600)->default(15)->required(),
+                self::providerField(),
                 Forms\Components\Checkbox::make('rights_declaration')
                     ->label(__('I confirm that the publishing rights above are correct, and I am responsible for this upload.'))
                     ->helperText(__('Books whose authors died more than 70 years ago are marked public domain; translated books and unknown death years stay protected until you review them.'))
@@ -237,7 +278,7 @@ class SourceBookResource extends Resource
     }
 
     /** يحجز الكتب ويضيفها إلى طابور الجلب، ويخبر المستخدم متى يبدأ ومتى ينتهي تقريبًا */
-    private static function queueDownloads(\Illuminate\Support\Collection $records, array $data): void
+    public static function queueDownloads(\Illuminate\Support\Collection $records, array $data): void
     {
         $delay = (int) ($data['delay'] ?? 0);
         $queued = 0;
@@ -253,7 +294,13 @@ class SourceBookResource extends Resource
             if (! $claimed) {
                 continue;
             }
-            DownloadStandardEbookJob::dispatch($book->id, auth()->id())->delay($at);
+            // المساعد المختار لمعلومات الكتاب العربية بعد الاستيراد
+            if (filled($data['ai_provider'] ?? null)) {
+                $book->refresh()->update(['raw' => array_merge($book->raw ?? [], ['ai_provider' => $data['ai_provider']])]);
+            }
+            $book->isLoveRead()
+                ? \App\Jobs\DownloadLoveReadBookJob::dispatch($book->id, auth()->id())->delay($at)
+                : DownloadStandardEbookJob::dispatch($book->id, auth()->id())->delay($at);
             $last = $at;
             $queued++;
         }
@@ -261,7 +308,9 @@ class SourceBookResource extends Resource
         $skipped = $records->count() - $queued;
         $lines = [];
         if ($queued) {
-            $lines[] = __('Runs in the background. The status column changes: Queued → Downloading → Imported. Each book usually takes under a minute.');
+            $lines[] = $records->first()?->isLoveRead()
+                ? __('Runs in the background. The status column changes: Queued → Downloading (page by page) → Imported. About one second per page of the site.')
+                : __('Runs in the background. The status column changes: Queued → Downloading → Imported. Each book usually takes under a minute.');
             if ($queued > 1) {
                 $lines[] = __('The last book starts :time.', ['time' => $last->diffForHumans()]);
             }

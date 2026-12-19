@@ -444,6 +444,9 @@
                 <button id="titlesSuggestBtn" onclick="suggestTitles()" class="bg-violet-600 hover:bg-violet-700 text-white px-4 py-2 rounded-lg text-sm disabled:opacity-50">
                     <i class="fas fa-magic me-1"></i><span>{{ __('Suggest titles with AI') }}</span>
                 </button>
+                <button id="titlesRestoreBtn" onclick="restoreTitles()" class="bg-white hover:bg-violet-50 text-violet-700 border border-violet-300 px-4 py-2 rounded-lg text-sm disabled:opacity-50" title="{{ __('For titles shown as separated letters (a diacritized title): recovers the real title from the first lines of the chapter. No AI.') }}">
+                    <i class="fas fa-spell-check me-1"></i><span>{{ __('Fix separated-letter titles') }}</span>
+                </button>
                 <button onclick="resetTitles()" class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg text-sm">
                     <i class="fas fa-undo me-1"></i>{{ __('Restore the previous titles') }}
                 </button>
@@ -724,8 +727,8 @@
             `;
         }
         
-        // Execute split
-        function splitFileExecute() {
+        // Execute split (reset: تأكيد حذف مخرجات كتاب معالَج وخيارات إعادة معالجته)
+        function splitFileExecute(reset = null) {
             if (!currentFile) {
                 console.error('No current file selected');
                 showAlert('{{ __("File not found") }}', 'danger');
@@ -736,7 +739,8 @@
             const requestData = {
                 book_id: '{{ $bookId }}',
                 filename: currentFile.filename,
-                marker: marker
+                marker: marker,
+                ...(reset ? { reset } : {})
             };
             
             console.log('Sending split request:', requestData);
@@ -753,12 +757,19 @@
                 console.log('Response status:', response.status);
                 return response.json();
             })
-            .then(data => {
+            .then(async data => {
                 console.log('Response data:', data);
+                if (data.needs_reset) {
+                    // الكتاب معالَج: تحذير بما سيُحذف، ثم إعادة الطلب بالتأكيد
+                    const confirmed = await outputsResetDialog(data.reset);
+                    if (confirmed) splitFileExecute(confirmed);
+                    return;
+                }
                 if (data.success) {
                     showAlert(data.message, 'success');
                     loadFiles(); // Reload files
                     hideModal('splitModal');
+                    if (data.run_url) setTimeout(() => { window.location.href = data.run_url; }, 2500);
                 } else {
                     showAlert(data.message, 'danger');
                 }
@@ -975,6 +986,33 @@
             renderTitles();
         }
 
+        async function restoreTitles() {
+            const btn = document.getElementById('titlesRestoreBtn');
+            btn.disabled = true;
+            btn.querySelector('i').className = 'fas fa-spinner fa-spin me-1';
+            try {
+                const res = await fetch(titlesUrl + '/restore', { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf() } });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.message || @js(__('Could not get titles.')));
+                let changed = 0;
+                titleRows.forEach(r => {
+                    const t = data.titles?.[r.file];
+                    if (t && r.number !== null && t !== r.title) { r.title = t; changed++; }
+                });
+                let note = @js(__(':count titles recovered from the chapter text — review them, then rename.')).replace(':count', changed);
+                if (data.unresolved) {
+                    note += ' ' + @js(__(':count still look separated: fix them by hand or with AI.')).replace(':count', data.unresolved);
+                }
+                document.getElementById('titlesNote').textContent = note;
+                renderTitles();
+            } catch (e) {
+                showAlert(e.message, 'danger');
+            } finally {
+                btn.disabled = false;
+                btn.querySelector('i').className = 'fas fa-spell-check me-1';
+            }
+        }
+
         async function suggestTitles() {
             const btn = document.getElementById('titlesSuggestBtn');
             btn.disabled = true;
@@ -1163,5 +1201,6 @@
             }, 5000);
         }
     </script>
+    @include('partials.outputs-reset-dialog')
 </body>
 </html> 

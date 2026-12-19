@@ -19,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             \App\Http\Middleware\SetLocale::class,
+            // بعد اللغة والجلسة: يقدّم الصفحات العامة المخزنة للزوار والزواحف
+            \App\Http\Middleware\CachePublicPage::class,
         ]);
         
         $middleware->alias([

@@ -104,12 +104,37 @@ class FileManagerController extends Controller
             'marker' => 'nullable|string'
         ]);
         
+        // كتاب معالَج: مخرجاته بُنيت على الفصول القديمة، فتُحذف (بعد تحذير ونسخة احتياطية)
+        // ثم يُعاد معالجة الفصول الجديدة
+        $book = \App\Models\Book::where('book_identify', basename((string) $request->book_id))->first();
+        $reset = app(\App\Services\OutputsResetService::class);
+        $reprocess = null;
+        if ($book) {
+            try {
+                $reset->assertIdle($book);
+            } catch (\RuntimeException $e) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 409);
+            }
+            if ($confirm = $reset->guard($request, $book)) {
+                return $confirm;
+            }
+            $reprocess = $reset->reprocessOptions($request, $book);
+        }
+
         $result = $this->fileManagerService->splitFile(
             $request->book_id,
             $request->filename,
             $request->marker ?? '#####'
         );
-        
+
+        if ($book && ($result['success'] ?? false) && $request->boolean('reset.confirmed')) {
+            $this->fileManagerService->syncBook((string) $request->book_id);
+            $after = $reset->afterSplit($book, $result['backup'], $reprocess, auth()->id());
+            $result['message'] = trim(__('The file was split into :count chapters.', ['count' => $result['count']]) . ' ' . $after['message']);
+            $result['run_url'] = $after['run_url'];
+        }
+        unset($result['backup']); // مسار على الخادم: لا يُرسل للمتصفح
+
         return $this->respondAndSync($request, $result);
     }
     
