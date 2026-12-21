@@ -175,4 +175,21 @@ class SplitOutputsResetTest extends TestCase
         $backup = collect(Storage::disk('books')->directories($this->dir))->first(fn ($d) => str_contains($d, 'backup_import_'));
         $this->assertTrue(Storage::disk('books')->exists("{$backup}/outputs_summarized_texts.json"));
     }
+
+    public function test_saved_split_is_shown_again_when_the_import_page_is_reopened(): void
+    {
+        // فصول أطول من الجزء المقروء للمطابقة، بإزاحة بايت واحد بينها: أحدها على الأقل يُقطع في منتصف حرف
+        $body = trim(str_repeat('كلمة عربية طويلة ', 300));
+        $text = "الفصل الأول\n\n{$body}\n\nالفصل الثاني\n\n{$body}\n\nxالقسم الأول\n\n{$body}\n\nxxالقسم الثاني\n\n{$body}";
+        Storage::disk('books')->put('uploads/splitbook.txt', $text);
+        $parts = [['start' => 0, 'title' => 'أول'], ['start' => 2, 'title' => 'ثان'], ['start' => 4, 'title' => 'ثالث'], ['start' => 6, 'title' => 'رابع']];
+
+        $this->postJson(route('book-import.store', 'splitbook'), ['parts' => $parts, 'mode' => 'rewrite',
+            'reset' => ['confirmed' => true, 'reprocess' => false]])->assertOk();
+
+        $page = $this->get(route('book-import.show', 'splitbook'))->assertOk();
+        $this->assertStringContainsString('no-store', $page->headers->get('Cache-Control'));
+        $this->assertSame(4, $page->viewData('current')['matched']);
+        $this->assertSame([0 => 'أول', 2 => 'ثان', 4 => 'ثالث', 6 => 'رابع'], (array) $page->viewData('current')['starts']);
+    }
 }

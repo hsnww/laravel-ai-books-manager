@@ -12,9 +12,9 @@ use App\Services\LocalAiRelay;
 use App\Services\TextImportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use Illuminate\View\View;
 use RuntimeException;
 
 /**
@@ -27,7 +27,7 @@ class BookImportController extends Controller
     {
     }
 
-    public function show(string $bookIdentify, BookSiteService $site, AiProcessorService $ai): View
+    public function show(string $bookIdentify, BookSiteService $site, AiProcessorService $ai): Response
     {
         $book = $this->book($bookIdentify);
         $path = $this->source($book);
@@ -41,7 +41,8 @@ class BookImportController extends Controller
         $own = $site->normalizeLanguage($book->book_language) ?? 'Arabic';
         $current = $this->chapters->locateIn($book->book_identify, $paragraphs);
 
-        return view('books.import', [
+        // no-store: زر الرجوع في المتصفح يعرض النسخة المخزنة من الصفحة (بالتقسيم قبل الحفظ) ما لم نمنع تخزينها
+        return response()->view('books.import', [
             'book' => $book,
             'bookTitle' => $site->info($book, $own)?->title ?: $book->book_identify,
             'contentDir' => $site->direction($own),
@@ -63,7 +64,7 @@ class BookImportController extends Controller
             'linkedOutputs' => $current['total'] ? $this->chapters->linkedOutputs($book) : 0,
             'titleProviders' => $this->titleProviders($ai),
             'defaultTitleProvider' => $ai->defaultProvider(),
-        ]);
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function store(Request $request, string $bookIdentify): JsonResponse

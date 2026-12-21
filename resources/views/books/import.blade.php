@@ -20,6 +20,7 @@
           'providers' => $titleProviders,
           'defaultProvider' => $defaultTitleProvider,
           'current' => $current,
+          'linkedOutputs' => $linkedOutputs,
           'openingTitle' => __('Opening'),
           'longChapter' => 6000,
           'pageSize' => 500,
@@ -128,6 +129,11 @@
                         <i class="fas fa-undo"></i>
                     </button>
                 </div>
+                {{-- توقف التقسيم (إيقاف أو خطأ): نكمل من الموضع نفسه دون إعادة ما تم --}}
+                <button type="button" x-show="splitRest && !splitting" @click="resumeSplit()" :disabled="naming || !provider"
+                        class="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm font-medium bg-white text-violet-700 ring-1 ring-violet-300 hover:bg-violet-100 disabled:opacity-50">
+                    <i class="fas fa-play"></i>{{ __('Continue from where it stopped') }}
+                </button>
                 <template x-if="splitting">
                     <div class="space-y-1">
                         <div class="h-1.5 rounded-full bg-violet-200 overflow-hidden">
@@ -157,6 +163,10 @@
                                 <span><i class="fas fa-exclamation-triangle ms-1"></i> {{ __('long — consider splitting') }}</span>
                             </template>
                         </p>
+                        <button type="button" x-show="c.words > splitTarget" @click="splitChapter(c.start)" :disabled="splitting || naming || !provider"
+                                class="mt-1 inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium text-violet-700 bg-violet-50 ring-1 ring-violet-200 hover:bg-violet-100 disabled:opacity-50">
+                            <i class="fas" :class="splittingStart === c.start ? 'fa-spinner fa-spin' : 'fa-stream'"></i>{{ __('Split this chapter') }}
+                        </button>
                     </div>
                     <button type="button" x-show="c.start > 0" @click="toggle(c.start)" class="shrink-0 w-7 h-7 grid place-items-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-600" title="{{ __('Remove split here') }}">
                         <i class="fas fa-times text-xs"></i>
@@ -166,23 +176,19 @@
         </ol>
 
         <div class="border-t border-stone-200 pt-4 space-y-3">
-            @if ($existingCount)
-                {{-- التقسيم المعروض هو الحالي نفسه: الحفظ يعيد تسمية الملفات فقط --}}
-                <p x-show="sameAsCurrent" class="text-xs text-green-800 bg-green-50 ring-1 ring-green-200 rounded-lg p-2.5">
-                    <i class="fas fa-check-circle me-1"></i>{{ __('This is the current split of the book (:count files, including manual edits from the files page). Saving only renames the files; processing outputs stay linked.', ['count' => $existingCount]) }}
+            {{-- التقسيم المعروض هو الحالي نفسه: الحفظ يعيد تسمية الملفات فقط (الأعداد تتبع آخر حفظ) --}}
+            <p x-show="current.total > 0 && sameAsCurrent" class="text-xs text-green-800 bg-green-50 ring-1 ring-green-200 rounded-lg p-2.5">
+                <i class="fas fa-check-circle me-1"></i><span x-text="@js(__('This is the current split of the book (:count files, including manual edits from the files page). Saving only renames the files; processing outputs stay linked.')).replace(':count', current.total)"></span>
+            </p>
+            <p x-show="current.total > 0 && !sameAsCurrent" class="text-xs text-amber-800 bg-amber-50 ring-1 ring-amber-200 rounded-lg p-2.5">
+                <i class="fas fa-exclamation-triangle me-1"></i><span x-text="@js(__('This split differs from the current :count files. Saving rewrites the chapters from the original file and moves the current files to a backup folder; manual edits are lost.')).replace(':count', current.total)"></span>
+                <strong x-show="linkedOutputs > 0" class="block mt-1" x-text="@js(__(':count processing outputs are linked to the current files. Saving a new split deletes them (after a confirmation, with a backup copy) and can reprocess the new chapters.')).replace(':count', linkedOutputs)"></strong>
+            </p>
+            @if ($existingCount && $current['matched'] < $current['total'])
+                <p x-show="!hasCurrent" class="text-xs text-stone-600 bg-stone-50 ring-1 ring-stone-200 rounded-lg p-2.5">
+                    <i class="fas fa-info-circle me-1"></i>{{ __('Only :matched of the :total current files could be located in the original file (their text was edited), so the current split cannot be shown here. To rename the chapters, use "Rename chapters" on the files page.', ['matched' => $current['matched'], 'total' => $current['total']]) }}
+                    <a href="{{ route('file-manager.show', $book->book_identify) }}" class="text-blue-700 underline">{{ __('Files') }}</a>
                 </p>
-                <p x-show="!sameAsCurrent" class="text-xs text-amber-800 bg-amber-50 ring-1 ring-amber-200 rounded-lg p-2.5">
-                    <i class="fas fa-exclamation-triangle me-1"></i>{{ __('This split differs from the current :count files. Saving rewrites the chapters from the original file and moves the current files to a backup folder; manual edits are lost.', ['count' => $existingCount]) }}
-                    @if ($linkedOutputs)
-                        <strong class="block mt-1">{{ __(':count processing outputs are linked to the current files. Saving a new split deletes them (after a confirmation, with a backup copy) and can reprocess the new chapters.', ['count' => $linkedOutputs]) }}</strong>
-                    @endif
-                </p>
-                @if ($current['matched'] < $current['total'])
-                    <p class="text-xs text-stone-600 bg-stone-50 ring-1 ring-stone-200 rounded-lg p-2.5">
-                        <i class="fas fa-info-circle me-1"></i>{{ __('Only :matched of the :total current files could be located in the original file (their text was edited), so the current split cannot be shown here. To rename the chapters, use "Rename chapters" on the files page.', ['matched' => $current['matched'], 'total' => $current['total']]) }}
-                        <a href="{{ route('file-manager.show', $book->book_identify) }}" class="text-blue-700 underline">{{ __('Files') }}</a>
-                    </p>
-                @endif
             @endif
             <p class="text-xs text-stone-500" x-show="longCount > 0">
                 <i class="fas fa-lightbulb me-1 text-amber-500"></i>{{ __('Very long chapters can be cut off when enhanced or translated. Split them at subheadings.') }}
@@ -298,6 +304,8 @@
         return {
             cfg,
             paragraphs: cfg.paragraphs,
+            current: cfg.current,             // التقسيم المحفوظ (يتحدّث بعد كل حفظ)
+            linkedOutputs: cfg.linkedOutputs,
             starts: {},          // رقم الفقرة ← عنوان الفصل
             filter: 'headings',
             query: '',
@@ -315,6 +323,8 @@
             splitStatus: '',
             splitNote: null,
             beforeSplit: null,   // التقسيم قبل الاقتراح، للتراجع
+            splitRest: null,     // ما بقي من تقسيم توقف: { target, queue }، للإكمال
+            splittingStart: null, // بداية الفصل الذي يُقسَّم الآن
             result: null,
             error: null,
             prefix: [],          // مجموع الكلمات التراكمي لحساب حجم كل فصل بسرعة
@@ -352,24 +362,26 @@
                 starts[0] ??= cfg.openingTitle;
                 this.starts = starts;
                 this.aiStarts = {};
+                this.splitRest = null;
                 this.result = null;
             },
 
             get hasCurrent() {
-                return cfg.current.total > 0 && cfg.current.matched === cfg.current.total;
+                return this.current.total > 0 && this.current.matched === this.current.total;
             },
 
             useCurrent() {
-                this.starts = { ...cfg.current.starts };
+                this.starts = { ...this.current.starts };
                 this.starts[0] ??= cfg.openingTitle;
                 this.aiStarts = {};
+                this.splitRest = null;
                 this.result = null;
             },
 
             // نفس مواضع التقسيم الحالية (العناوين قد تختلف): الحفظ = إعادة تسمية
             get sameAsCurrent() {
                 if (!this.hasCurrent) return false;
-                const a = Object.keys(cfg.current.starts).map(Number).sort((x, y) => x - y);
+                const a = Object.keys(this.current.starts).map(Number).sort((x, y) => x - y);
                 const b = this.startList;
                 return a.length === b.length && a.every((v, i) => v === b[i]);
             },
@@ -377,6 +389,7 @@
             clearAll() {
                 this.starts = { 0: this.starts[0] ?? cfg.openingTitle };
                 this.aiStarts = {};
+                this.splitRest = null;
                 this.result = null;
             },
 
@@ -471,66 +484,99 @@
 
             // تقسيم موضوعي: كل فصل أطول من 1.5 × الحجم المطلوب يُقرأ نافذةً بعد نافذة،
             // وتُضاف الأقسام المقترحة إلى الصفحة فور وصولها (لا يُحفظ شيء حتى الضغط على الحفظ)
-            async smartSplit() {
-                const target = this.splitTarget;
-                const todo = this.chapters.filter(c => c.words > target * 1.5);
+            smartSplit() {
+                return this.startSplit(this.chapters.filter(c => c.words > this.splitTarget * 1.5));
+            },
+
+            // فصل واحد يختاره المستخدم من القائمة
+            splitChapter(start) {
+                return this.startSplit(this.chapters.filter(c => c.start === start));
+            },
+
+            startSplit(chapters) {
                 this.error = null;
                 this.splitNote = null;
-                if (todo.length === 0) {
+                if (chapters.length === 0) {
                     this.splitNote = @js(__('No chapter is long enough to split at this size.'));
                     return;
                 }
+                if (chapters.every(c => c.end - c.start < 2)) {
+                    this.splitNote = @js(__('This chapter is a single paragraph in the original file, so it cannot be split here.'));
+                    return;
+                }
+                this.beforeSplit = { starts: { ...this.starts }, ai: { ...this.aiStarts } };
+                return this.runSplit(this.splitTarget, chapters.map(c => ({ start: c.start, from: c.start, previous: String(c.title ?? ''), continued: false })));
+            },
+
+            // إكمال تقسيم توقف (زر الإيقاف أو خطأ) من أول نافذة لم تُقرأ
+            resumeSplit() {
+                const { target, queue } = this.splitRest;
+                this.error = null;
+                this.splitNote = null;
+                this.beforeSplit ??= { starts: { ...this.starts }, ai: { ...this.aiStarts } };
+                // فصل لم يبدأ وحذف المستخدم بدايته بعد التوقف: لم يعد موجودًا
+                return this.runSplit(target, queue.filter(q => q.from > q.start || q.start in this.starts).map(q => ({ ...q })));
+            },
+
+            // queue: الفصول الباقية، ولكل منها الموضع الذي وصلت إليه القراءة (from)
+            async runSplit(target, queue) {
+                // نهاية الفصل من التقسيم المعروض الآن، فقد يكون المستخدم عدّله بعد التوقف
+                const endOf = q => this.startList.find(s => s > q.from) ?? this.paragraphs.length;
+                const wordsLeft = () => queue.reduce((sum, q) => sum + this.prefix[endOf(q)] - this.prefix[q.from], 0);
+                const total = wordsLeft() || 1, count = queue.length;
+                let added = 0, provider = '';
 
                 this.splitting = true;
                 this.splitCancel = false;
+                this.splitRest = null;
                 this.splitDone = 0;
-                this.beforeSplit = { starts: { ...this.starts }, ai: { ...this.aiStarts } };
-                const total = todo.reduce((sum, c) => sum + c.words, 0);
-                let finished = 0, added = 0, provider = '';
                 try {
-                    for (const [n, c] of todo.entries()) {
-                        let from = c.start, previous = String(c.title ?? ''), continued = false;
-                        while (!this.splitCancel) {
-                            this.splitStatus = @js(__('Chapter :n of :total')).replace(':n', n + 1).replace(':total', todo.length)
-                                + ' · ' + @js(__(':count sections suggested')).replace(':count', added);
-                            const res = await fetch(cfg.sectionsUrl, {
-                                method: 'POST',
-                                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
-                                body: JSON.stringify({ provider: this.provider, from, to: c.end, target, previous: previous.slice(0, 200), continued }),
-                            });
-                            const data = await res.json().catch(() => ({}));
-                            if (!res.ok) throw new Error(data.message || @js(__('Could not get sections.')));
-                            provider = data.provider;
+                    while (queue.length && !this.splitCancel) {
+                        const q = queue[0], to = endOf(q);
+                        this.splittingStart = q.start;
+                        this.splitStatus = @js(__('Chapter :n of :total')).replace(':n', count - queue.length + 1).replace(':total', count)
+                            + ' · ' + @js(__(':count sections suggested')).replace(':count', added);
+                        const res = await fetch(cfg.sectionsUrl, {
+                            method: 'POST',
+                            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
+                            body: JSON.stringify({ provider: this.provider, from: q.from, to, target, previous: q.previous.slice(0, 200), continued: q.continued }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) throw new Error(data.message || @js(__('Could not get sections.')));
+                        provider = data.provider;
 
-                            for (const s of data.sections || []) {
-                                previous = s.title;
-                                if (s.start === c.start) continue; // بداية الفصل تبقى بعنوانها
-                                if (!(s.start in this.starts)) added++;
-                                this.starts[s.start] = s.title;
-                                this.aiStarts[s.start] = true;
-                            }
-                            this.starts = { ...this.starts };
-                            this.aiStarts = { ...this.aiStarts };
-                            this.result = null;
-
-                            if (data.next === null || data.next === undefined) break;
-                            from = data.next;
-                            continued = !!data.continued;
-                            this.splitDone = (finished + this.prefix[from] - this.prefix[c.start]) / total;
+                        for (const s of data.sections || []) {
+                            q.previous = s.title;
+                            if (s.start in this.starts) continue; // بداية قائمة تبقى بعنوانها
+                            added++;
+                            this.starts[s.start] = s.title;
+                            this.aiStarts[s.start] = true;
                         }
-                        if (this.splitCancel) break;
-                        finished += c.words;
-                        this.splitDone = finished / total;
+                        this.starts = { ...this.starts };
+                        this.aiStarts = { ...this.aiStarts };
+                        this.result = null;
+
+                        if (data.next === null || data.next === undefined) {
+                            queue.shift();
+                        } else {
+                            q.from = data.next;
+                            q.continued = !!data.continued;
+                        }
+                        this.splitDone = Math.min(1, Math.max(0, 1 - wordsLeft() / total));
                     }
-                    this.splitNote = @js(__(':count sections suggested')).replace(':count', added) + (provider ? ' · ' + provider : '');
-                    if (this.splitCancel) this.splitNote += ' · ' + @js(__('Stopped before the end.'));
                 } catch (e) {
                     this.error = e.message;
-                    if (added) this.splitNote = @js(__(':count sections suggested')).replace(':count', added) + ' · ' + @js(__('Stopped before the end.'));
                 } finally {
+                    this.splitNote = added || !this.error ? @js(__(':count sections suggested')).replace(':count', added) + (provider ? ' · ' + provider : '') : null;
+                    if (queue.length) {
+                        this.splitRest = { target, queue };
+                        if (this.splitNote) this.splitNote += ' · ' + @js(__('Stopped before the end.'));
+                    }
                     this.splitting = false;
                     this.splitCancel = false;
-                    if (!added) this.beforeSplit = null;
+                    this.splittingStart = null;
+                    // لا شيء للتراجع عنه إن لم تُضف أقسام (الإكمال يحتفظ بما قبل التقسيم الأول)
+                    if (this.beforeSplit && Object.keys(this.starts).length === Object.keys(this.beforeSplit.starts).length) this.beforeSplit = null;
                 }
             },
 
@@ -539,6 +585,7 @@
                 this.starts = { ...this.beforeSplit.starts };
                 this.aiStarts = { ...this.beforeSplit.ai };
                 this.beforeSplit = null;
+                this.splitRest = null;
                 this.splitNote = null;
                 this.result = null;
             },
@@ -561,13 +608,15 @@
                 this.saving = true;
                 this.error = null;
                 this.result = null;
+                const parts = this.chapters.map(c => ({ start: c.start, title: c.title.trim() }));
+                const mode = this.sameAsCurrent ? 'rename' : 'rewrite';
                 try {
                     const res = await fetch(cfg.storeUrl, {
                         method: 'POST',
                         headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
                         body: JSON.stringify({
-                            parts: this.chapters.map(c => ({ start: c.start, title: c.title.trim() })),
-                            mode: this.sameAsCurrent ? 'rename' : 'rewrite',
+                            parts,
+                            mode,
                             ...(reset ? { reset } : {}),
                         }),
                     });
@@ -581,6 +630,9 @@
                     }
                     if (!res.ok) throw new Error(data.message || @js(__('Saving failed.')));
                     this.result = data;
+                    // ما حُفظ صار هو التقسيم الحالي: زر "التقسيم الحالي" والحفظ التالي يعتمدان عليه
+                    this.current = { starts: Object.fromEntries(parts.map(p => [p.start, p.title])), matched: parts.length, total: parts.length };
+                    if (mode === 'rewrite') this.linkedOutputs = 0;
                     if (data.run_url) setTimeout(() => { window.location.href = data.run_url; }, 2500);
                 } catch (e) {
                     this.error = e.message;

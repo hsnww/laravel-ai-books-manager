@@ -109,6 +109,9 @@ class ChapterFilesService
     private function head(string $bookIdentify, string $file): string
     {
         $text = (string) file_get_contents($this->path($bookIdentify, $file), false, null, 0, 4000);
+        // القراءة بالبايتات قد تقطع آخر حرف عربي أو روسي (بايتان)، فيصير النص UTF-8 غير صالح
+        // وتعيد preg_replace فراغًا: كان نحو نصف الفصول لا يُطابَق، فتعرض الصفحة الاقتراح الأول بدل التقسيم المحفوظ
+        $text = mb_strcut($text, 0, 3996, 'UTF-8');
         $text = preg_replace(['/^\xEF\xBB\xBF/', '/^\s*#{5,}\s*$/mu'], '', $text);
 
         return trim($text);
