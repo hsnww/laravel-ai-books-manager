@@ -270,4 +270,46 @@ class SearchTest extends TestCase
         $this->search(['q' => 'ملخص', 'scope' => 'book', 'book' => 'probook'])->assertOk()
             ->assertSee('ياقوت')->assertDontSee('الحكمة');
     }
+
+    public function test_reindexing_writes_only_what_changed(): void
+    {
+        $ids = fn () => \DB::table('search_chunks')->where('book_id', $this->public->id)->orderBy('id')->pluck('norm', 'id')->all();
+        $before = $ids();
+        $indexer = app(SearchIndexer::class);
+
+        // لا تغيير: الصفوف نفسها بمعرّفاتها
+        $this->assertSame(count($before), $indexer->indexBook($this->public->fresh()));
+        $this->assertSame($before, $ids());
+
+        // تغيّر ملخص واحد: يُستبدل صفه وحده، ويُحذف ما زال مصدره
+        SummarizedText::where('book_id', $this->public->id)->where('original_file', '0001_الفصل_الأول.txt')
+            ->update(['summarized_text' => 'ملخص جديد عن البلاغة.']);
+        $indexer->indexBook($this->public->fresh());
+        $after = $ids();
+        $this->assertCount(count($before), $after);
+        $this->assertCount(1, array_diff_key($after, $before));
+        $this->assertStringContainsString('البلاغ', implode(' ', array_diff_key($after, $before)));
+        $this->assertStringContainsString('الحكم', implode(' ', array_diff_key($before, $after)));
+
+        // إظهار الفصل المخفي يغيّر قطعه (النص الأصلي) فقط
+        $this->public->update(['hidden_chapters' => []]);
+        $indexer->indexBook($this->public->fresh());
+        $this->assertCount(1, array_diff_key($ids(), $after));
+        $this->assertSame(0, \DB::table('search_chunks')->where('book_id', $this->public->id)->where('hidden', true)->count());
+    }
+
+    public function test_rebuilding_the_fulltext_index_keeps_rows_and_search(): void
+    {
+        $rows = \DB::table('search_chunks')->orderBy('id')->pluck('norm', 'id')->all();
+        $this->artisan('search:rebuild-fulltext', ['--force' => true])->assertSuccessful();
+        $this->assertSame($rows, \DB::table('search_chunks')->orderBy('id')->pluck('norm', 'id')->all());
+        $this->actingAs(User::factory()->create());
+        $this->search(['q' => 'ياقوت'])->assertOk()->assertSee('ياقوت</mark>', false);
+
+        // أثناء البناء (الفهرس محذوف): اعتذار لا خطأ 500، ثم يكمل الأمر من حيث انقطع
+        \DB::statement('ALTER TABLE search_chunks DROP INDEX search_chunks_norm_ft');
+        $this->search(['q' => 'اللؤلؤ'])->assertStatus(503);
+        $this->artisan('search:rebuild-fulltext', ['--force' => true])->assertSuccessful();
+        $this->search(['q' => 'اللؤلؤ'])->assertOk()->assertSee('</mark>', false);
+    }
 }

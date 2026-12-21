@@ -96,14 +96,50 @@ class SearchIndexer
             $add('info', $info->id, null, $info->language, $info->title, $text);
         }
 
-        DB::transaction(function () use ($book, $rows) {
-            DB::table('search_chunks')->where('book_id', $book->id)->delete();
-            foreach (array_chunk($rows, 200) as $batch) {
+        $this->sync($book->id, $rows);
+
+        return count($rows);
+    }
+
+    /**
+     * يكتب الفرق فقط: يحذف القطع التي تغيّرت أو زالت ويضيف الجديدة، ولا يمس الباقي.
+     * فهرس FULLTEXT في InnoDB لا يحذف كلمات الصفوف المحذوفة: إعادة كتابة كل قطع الكتاب مع كل مُخرَج
+     * ضخّمته إلى 27 جيجابايت لجدول من 0.5 (2026-12-21). لإعادته إلى حجمه: search:rebuild-fulltext
+     */
+    private function sync(int $bookId, array $rows): void
+    {
+        $columns = ['kind', 'source_id', 'file', 'chapter', 'language', 'position', 'title', 'full_text', 'hidden'];
+        $key = fn (array $row, string $text, string $norm) => md5(serialize([
+            ...array_map(fn ($c) => $row[$c] === null ? null : (string) (is_bool($row[$c]) ? (int) $row[$c] : $row[$c]), $columns),
+            $text, $norm,
+        ]));
+
+        DB::transaction(function () use ($bookId, $rows, $columns, $key) {
+            // بصمة النص من قاعدة البيانات: لا نحمّل نصوص الكتاب كلها مرتين في الذاكرة
+            $existing = [];
+            $stored = DB::table('search_chunks')->where('book_id', $bookId)
+                ->select(['id', ...$columns])->selectRaw('MD5(text) as text_md5, MD5(norm) as norm_md5')->get();
+            foreach ($stored as $row) {
+                $existing[$key((array) $row, $row->text_md5, $row->norm_md5)][] = $row->id;
+            }
+
+            $new = [];
+            foreach ($rows as $row) {
+                $k = $key($row, md5($row['text']), md5($row['norm']));
+                if (! empty($existing[$k])) {
+                    array_pop($existing[$k]);
+                } else {
+                    $new[] = $row;
+                }
+            }
+
+            foreach (array_chunk(array_merge(...array_values($existing)), 500) as $ids) {
+                DB::table('search_chunks')->whereIn('id', $ids)->delete();
+            }
+            foreach (array_chunk($new, 200) as $batch) {
                 DB::table('search_chunks')->insert($batch);
             }
         });
-
-        return count($rows);
     }
 
     public function forget(int $bookId): void

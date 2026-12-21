@@ -175,6 +175,14 @@ class SearchController extends Controller
             }
             try {
                 $candidates = $this->search->candidates($terms, $filters, $user);
+            } catch (\Illuminate\Database\QueryException $e) {
+                // 1191: لا فهرس الآن لأنه يُعاد بناؤه (search:rebuild-fulltext)
+                if ((int) ($e->errorInfo[1] ?? 0) !== 1191) {
+                    throw $e;
+                }
+                $log(['rejected' => 'busy']);
+
+                return $this->page([...$view, 'error' => __('The search is busy right now. Try again in a moment.')], 503, ['Retry-After' => 600]);
             } finally {
                 $slot->release();
             }
