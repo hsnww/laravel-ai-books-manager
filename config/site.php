@@ -47,6 +47,13 @@ return [
     // لغات النشرة البريدية: قائمة لكل لغة في Brevo (تُنشأ آليًا عند أول مشترك)
     'newsletter_languages' => ['Arabic', 'English', 'French', 'Spanish', 'Turkish', 'Urdu', 'Indonesian', 'Russian'],
 
+    /*
+     * البحث في نصوص الكتب (/search). متوقف افتراضيًا منذ 2026-12-22: فهرس FULLTEXT في MySQL
+     * بطيء ومرهق للخادم مع حجم النصوص (مهلات وخطأ 188). حين يتوقف، يحوَّل /search إلى بحث المكتبة
+     * (العنوان والمؤلف) وتختفي روابط البحث في المحتوى. يُشغَّل بـ CONTENT_SEARCH=true.
+     */
+    'content_search' => (bool) env('CONTENT_SEARCH', false),
+
     // Google Analytics 4 (G-...): يُغيَّر من "إعدادات الموقع"، ويعمل في الإنتاج فقط
     'ga_measurement_id' => env('GA_MEASUREMENT_ID'),
 ];

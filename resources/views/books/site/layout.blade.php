@@ -38,7 +38,7 @@
             <nav class="min-w-0 flex items-center gap-4 overflow-x-auto no-scrollbar whitespace-nowrap" aria-label="{{ __('Site navigation') }}">
                 <a href="{{ route('home') }}" class="hover:text-white"><i class="fas fa-home me-1"></i>{{ __('Home') }}</a>
                 <a href="{{ route('books.index') }}" class="hover:text-white"><i class="fas fa-book-open me-1"></i>{{ __('Library') }}</a>
-                <a href="{{ route('search') }}" class="hover:text-white"><i class="fas fa-search me-1"></i>{{ __('Search') }}</a>
+                <a href="{{ config('site.content_search') ? route('search') : route('books.index') . '#q' }}" class="hover:text-white"><i class="fas fa-search me-1"></i>{{ __('Search') }}</a>
             </nav>
             @can('manage-books')
                 <nav class="ms-auto hidden sm:flex items-center gap-4" aria-label="{{ __('Book tools') }}">
@@ -71,12 +71,14 @@
                 {{ $bookTitle }}
             </a>
 
-            {{-- البحث في هذا الكتاب --}}
+            {{-- البحث في هذا الكتاب (لا يظهر إن كان البحث في المحتوى متوقفًا) --}}
+            @if (config('site.content_search'))
             <a href="{{ route('search', ['scope' => 'book', 'book' => $book->siteKey()]) }}"
                class="shrink-0 w-9 h-9 grid place-items-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-stone-800"
                title="{{ __('Search in this book') }}" aria-label="{{ __('Search in this book') }}">
                 <i class="fas fa-search"></i>
             </a>
+            @endif
 
             <nav class="shrink-0 flex items-center gap-1 text-sm">
                 {{-- الأقسام وحجم النص هنا من md فأعلى؛ على الجوال في صف ثانٍ تحت (لا تتسع لها الشاشة مع العنوان) --}}

@@ -60,6 +60,14 @@ class SearchController extends Controller
     public function index(SearchRequest $request): Response|RedirectResponse
     {
         // نسخ جديدة لكل طلب: نسخة المتحكم قد تبقى بين الطلبات، وفي الخدمتين ذاكرة مؤقتة تختلف باختلاف المستخدم
+        // البحث في المحتوى متوقف: إلى بحث المكتبة بالعنوان والمؤلف، بالكلمات والتصنيف نفسيهما
+        if (! config('site.content_search')) {
+            return redirect()->route('books.index', array_filter([
+                'q' => trim(mb_substr((string) $request->input('q', ''), 0, 100)),
+                'category' => is_string($request->input('category')) ? $request->input('category') : null,
+            ]));
+        }
+
         $this->search = app(SearchService::class);
         $this->site = app(BookSiteService::class);
 
@@ -176,8 +184,16 @@ class SearchController extends Controller
             try {
                 $candidates = $this->search->candidates($terms, $filters, $user);
             } catch (\Illuminate\Database\QueryException $e) {
+                $code = (int) ($e->errorInfo[1] ?? 0);
+                // 188: النتائج الوسيطة تجاوزت ft_result_cache_limit (كلمة شائعة جدًا): كالبطء، رسالة لا صفحة خطأ
+                if ($code === 188) {
+                    Cache::put($cacheKey . ':slow', true, self::CACHE_SECONDS);
+                    $log(['rejected' => 'timeout', 'ms' => (int) ((microtime(true) - $started) * 1000)]);
+
+                    return $tooLong();
+                }
                 // 1191: لا فهرس الآن لأنه يُعاد بناؤه (search:rebuild-fulltext)
-                if ((int) ($e->errorInfo[1] ?? 0) !== 1191) {
+                if ($code !== 1191) {
                     throw $e;
                 }
                 $log(['rejected' => 'busy']);

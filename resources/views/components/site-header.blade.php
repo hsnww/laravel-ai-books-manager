@@ -21,8 +21,8 @@
         </a>
 
         <div class="ms-auto shrink-0 flex items-center gap-1">
-            {{-- البحث في محتوى الكتب --}}
-            <a href="{{ route('search') }}" title="{{ __('Search the books') }}" aria-label="{{ __('Search the books') }}"
+            {{-- البحث في محتوى الكتب (أو في المكتبة بالعنوان والمؤلف إن كان متوقفًا) --}}
+            <a href="{{ config('site.content_search') ? route('search') : route('books.index') . '#q' }}" title="{{ __('Search the books') }}" aria-label="{{ __('Search the books') }}"
                @if ($active === 'search') aria-current="page" @endif
                class="{{ $iconBtn }} {{ $active === 'search' ? 'bg-blue-50 text-blue-700' : '' }}">
                 <i class="fas fa-search text-lg"></i>

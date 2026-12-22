@@ -46,6 +46,8 @@ class SearchTest extends TestCase
         $this->withoutVite();
         // reCAPTCHA يُختبر وحده (test_guests_must_pass_recaptcha_when_enabled)
         config(['services.recaptcha.site_key' => null, 'services.recaptcha.secret_key' => null]);
+        // متوقف افتراضيًا في الموقع؛ هذه الاختبارات للبحث حين يعمل
+        config(['site.content_search' => true]);
         Storage::fake('books');
         // التفريغ (truncation) يمسح ما أنشأته migrations من صلاحيات
         app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -96,6 +98,18 @@ class SearchTest extends TestCase
     private function search(array $params): \Illuminate\Testing\TestResponse
     {
         return $this->get(route('search', $params));
+    }
+
+    public function test_disabled_content_search_sends_visitors_to_the_library_search(): void
+    {
+        config(['site.content_search' => false]);
+
+        $this->get('/search?q=' . urlencode('ابن خلدون') . '&scope=all&category=history')
+            ->assertRedirect(route('books.index', ['q' => 'ابن خلدون', 'category' => 'history']));
+        $this->get('/search')->assertRedirect(route('books.index'));
+        $this->assertSame(0, \App\Models\SearchLog::count());
+
+        $this->get(route('books.index'))->assertOk()->assertDontSee(route('search'), false);
     }
 
     public function test_normalization_unifies_arabic_forms_and_strips_diacritics(): void
@@ -154,6 +168,23 @@ class SearchTest extends TestCase
         \Cache::lock('search:slot:1')->forceRelease();
         $this->search(['q' => 'اللؤلؤ'])->assertStatus(503);
         $this->search(['q' => 'اللؤلؤ'])->assertStatus(503);
+        $this->assertSame(2, \App\Models\SearchLog::where('rejected', 'timeout')->count());
+    }
+
+    public function test_result_cache_limit_error_shows_a_message_not_an_error_page(): void
+    {
+        $this->actingAs(User::factory()->create());
+        // MySQL 188: النتائج الوسيطة تجاوزت ft_result_cache_limit (Machiavelli على الإنتاج 2026-12-22)
+        $this->app->instance(\App\Services\Search\SearchService::class, \Mockery::mock(\App\Services\Search\SearchService::class, function ($m) {
+            $m->shouldReceive('visibilityKey')->andReturn('public');
+            // QueryException يأخذ errorInfo (ورمز MySQL فيه) من PDOException
+            $pdo = new \PDOException('FTS query exceeds result cache limit');
+            $pdo->errorInfo = ['HY000', 188, 'FTS query exceeds result cache limit'];
+            $m->shouldReceive('candidates')->once()->andThrow(new \Illuminate\Database\QueryException('mysql', 'select 1', [], $pdo));
+        })->makePartial());
+
+        $this->search(['q' => 'Machiavelli'])->assertStatus(503)->assertSee(__('The search took too long. Try more specific words.'));
+        $this->search(['q' => 'Machiavelli'])->assertStatus(503);
         $this->assertSame(2, \App\Models\SearchLog::where('rejected', 'timeout')->count());
     }
 
