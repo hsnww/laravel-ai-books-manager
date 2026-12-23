@@ -1455,5 +1455,7 @@
     "Page :number": "الصفحة :number",
     "Summaries, key ideas and articles of :category books on :site, in many languages.": "ملخصات وأفكار رئيسية ومقالات لكتب :category في :site، بلغات متعددة.",
     "Browse :count books on :site: summaries, key ideas, reading guides and articles, in many languages.": "مكتبة :site: :count من الكتب التراثية والعالمية بملخصاتها وأفكارها الرئيسية وأدلة قراءتها ومقالاتها، بلغات متعددة.",
-    ":books books in :languages languages, with :summaries summaries.": "عدد الكتب: :books، واللغات: :languages، والملخصات: :summaries."
+    ":books books in :languages languages, with :summaries summaries.": "عدد الكتب: :books، واللغات: :languages، والملخصات: :summaries.",
+    "Edit": "تعديل",
+    "Edit book": "تعديل الكتاب"
 }

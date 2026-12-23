@@ -117,20 +117,23 @@ class SourceBookResource extends Resource
                         ? __('Translated') . (($t = collect($r->translators)->pluck('name')->implode(', ')) ? ": {$t}" : '')
                         : null)
                     ->wrap(),
+                // بعد الاستيراد يصبح سجل الكتاب هو المرجع (يُعدَّل من مورد الكتب)، فتُعرض قيمه هنا
                 Tables\Columns\TextColumn::make('author_death_year')
                     ->label(__('Death year'))
+                    ->state(fn (SourceBook $r) => $r->deathYear())
                     ->placeholder('—')
                     ->sortable(),
                 Tables\Columns\TextColumn::make('publication_year')
                     ->label(__('Publication year'))
+                    ->state(fn (SourceBook $r) => $r->publicationYear())
                     ->placeholder('—')
                     ->sortable()
                     ->toggleable(),
                 Tables\Columns\IconColumn::make('public_domain')
                     ->label(__('Public domain'))
-                    ->state(fn (SourceBook $r) => $r->isPublicDomain())
+                    ->state(fn (SourceBook $r) => $r->book ? $r->book->fullTextPublic() : $r->isPublicDomain())
                     ->boolean()
-                    ->tooltip(fn (SourceBook $r) => $r->public_domain_note),
+                    ->tooltip(fn (SourceBook $r) => $r->book ? ($r->book->rights_note ?: null) : $r->public_domain_note),
                 Tables\Columns\TextColumn::make('subjects')
                     ->label(__('Subjects'))
                     ->state(fn (SourceBook $r) => $r->subjectLabels())
@@ -196,6 +199,30 @@ class SourceBookResource extends Resource
                     ->icon('heroicon-o-arrow-top-right-on-square')
                     ->url(fn (SourceBook $r) => $r->single_page_url, shouldOpenInNewTab: true),
                 self::downloadAction(Tables\Actions\Action::make('download')),
+                // قبل الاستيراد: تصحيح سنة الوفاة وسنة النشر (تحدد الملك العام وتُنقل إلى الكتاب عند الجلب)
+                Tables\Actions\Action::make('edit_info')
+                    ->label(__('Edit'))
+                    ->icon('heroicon-o-pencil-square')
+                    ->color('gray')
+                    ->visible(fn (SourceBook $r) => ! $r->book)
+                    ->fillForm(fn (SourceBook $r) => $r->only(['author_death_year', 'publication_year']))
+                    ->form([
+                        Forms\Components\TextInput::make('author_death_year')->label(__('Death year'))
+                            ->integer()->minValue(1)->maxValue((int) date('Y')),
+                        Forms\Components\TextInput::make('publication_year')->label(__('Publication year'))
+                            ->integer()->minValue(-3000)->maxValue((int) date('Y')),
+                    ])
+                    ->action(fn (SourceBook $record, array $data) => $record->update([
+                        'author_death_year' => filled($data['author_death_year']) ? (int) $data['author_death_year'] : null,
+                        'publication_year' => filled($data['publication_year']) ? (int) $data['publication_year'] : null,
+                    ])),
+                // بعد الاستيراد: التعديل في صفحة الكتاب نفسه، وما يُحفظ هناك يظهر في هذا الجدول
+                Tables\Actions\Action::make('edit_book')
+                    ->label(__('Edit book'))
+                    ->icon('heroicon-o-pencil-square')
+                    ->color('gray')
+                    ->visible(fn (SourceBook $r) => (bool) $r->book)
+                    ->url(fn (SourceBook $r) => BookResource::getUrl('edit', ['record' => $r->book])),
                 Tables\Actions\Action::make('arabic_info')
                     ->label(__('Create Arabic info'))
                     ->icon('heroicon-o-language')

@@ -59,6 +59,17 @@ class SourceBook extends Model
         return $this->belongsTo(Book::class);
     }
 
+    /** سنة وفاة المؤلف: من الكتاب المستورد إن وُجد (هو ما يُعدَّل بعد الاستيراد)، وإلا من المصدر */
+    public function deathYear(): ?int
+    {
+        return $this->book ? $this->book->rights_death_year : $this->author_death_year;
+    }
+
+    public function publicationYear(): ?int
+    {
+        return $this->book ? $this->book->publication_year : ($this->publication_year !== null ? (int) $this->publication_year : null);
+    }
+
     /** "الاسم العربي (Name)" لكل مؤلف */
     public function authorNames(): string
     {
