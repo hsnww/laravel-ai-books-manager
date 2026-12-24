@@ -60,7 +60,7 @@
             </div>
 
             <label class="block">
-                <span class="text-sm font-medium text-stone-700">{{ __('Subject') }} <span class="text-stone-400 font-normal">({{ __('optional') }})</span></span>
+                <span class="text-sm font-medium text-stone-700">{{ __('Subject') }} <span class="text-stone-500 font-normal">({{ __('optional') }})</span></span>
                 <input type="text" name="subject" maxlength="190" value="{{ old('subject') }}" class="{{ $input }}">
             </label>
 

@@ -6,6 +6,8 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     <title>{{ __('Verify Email') }} - {{ \App\Support\Site::name() }}</title>
+    {{-- وصف فريد لكل صفحة: اسمها ثم وصف الموقع --}}
+    <meta name="description" content="{{ __('Verify Email') }} - {{ \App\Support\Site::description() }}">
 
     <!-- Fonts -->
     @include('partials.fonts')
