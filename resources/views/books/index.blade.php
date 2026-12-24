@@ -39,7 +39,7 @@
         .ltr { direction: ltr; }
         .book-card { transition: all 0.3s ease; }
         .book-card:hover { transform: translateY(-4px); box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
-        .pagination { display: flex; justify-content: center; align-items: center; gap: 0.5rem; }
+        .pagination { display: flex; justify-content: center; align-items: center; gap: 0.5rem; margin: 0; padding: 0; }
         .pagination .page-item { list-style: none; }
         .pagination .page-link { 
             padding: 0.5rem 1rem; 
@@ -103,7 +103,7 @@
                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full ring-1 {{ $category?->is($cat) ? 'bg-blue-600 ring-blue-600 text-white' : 'bg-white ring-gray-200 text-gray-700 hover:bg-gray-50' }}">
                             @if ($cat->icon)<i class="fas {{ $cat->icon }} text-xs opacity-70"></i>@endif
                             {{ $cat->name() }}
-                            <span class="text-xs tabular-nums opacity-70">{{ $cat->books_count }}</span>
+                            <span class="text-xs tabular-nums opacity-80">{{ $cat->books_count }}</span>
                         </a>
                     @endforeach
                 </nav>
@@ -114,7 +114,7 @@
                 <p class="mt-3 text-sm text-gray-500 tabular-nums">
                     {{ __('Showing :from–:to of :total books, newest first', ['from' => $books->firstItem(), 'to' => $books->lastItem(), 'total' => $books->total()]) }}
                     @if ($search !== '' || $category)
-                        · <a href="{{ route('books.index') }}" class="text-blue-700 hover:underline">{{ __('Clear search and filter') }}</a>
+                        · <a href="{{ route('books.index') }}" class="text-blue-700 underline">{{ __('Clear search and filter') }}</a>
                     @endif
                 </p>
             @endif
@@ -157,18 +157,19 @@
             <!-- Pagination -->
             @if($books->hasPages())
                 <div class="flex justify-center">
-                    <nav class="pagination">
+                    <nav aria-label="{{ __('Pages') }}">
+                    <ul class="pagination">
                         {{-- Previous Page Link --}}
                         @if ($books->onFirstPage())
                             <li class="page-item disabled">
-                                <span class="page-link">
-                                    <i class="fas fa-chevron-left"></i>
+                                <span class="page-link" aria-hidden="true">
+                                    <i class="fas fa-chevron-left rtl:rotate-180"></i>
                                 </span>
                             </li>
                         @else
                             <li class="page-item">
-                                <a href="{{ $books->previousPageUrl() }}" class="page-link">
-                                    <i class="fas fa-chevron-left"></i>
+                                <a href="{{ $books->previousPageUrl() }}" class="page-link" rel="prev" aria-label="{{ __('Previous page') }}">
+                                    <i class="fas fa-chevron-left rtl:rotate-180"></i>
                                 </a>
                             </li>
                         @endif
@@ -177,7 +178,7 @@
                         @foreach ($books->getUrlRange(1, $books->lastPage()) as $page => $url)
                             @if ($page == $books->currentPage())
                                 <li class="page-item active">
-                                    <span class="page-link">{{ $page }}</span>
+                                    <span class="page-link" aria-current="page">{{ $page }}</span>
                                 </li>
                             @else
                                 <li class="page-item">
@@ -189,17 +190,18 @@
                         {{-- Next Page Link --}}
                         @if ($books->hasMorePages())
                             <li class="page-item">
-                                <a href="{{ $books->nextPageUrl() }}" class="page-link">
-                                    <i class="fas fa-chevron-right"></i>
+                                <a href="{{ $books->nextPageUrl() }}" class="page-link" rel="next" aria-label="{{ __('Next page') }}">
+                                    <i class="fas fa-chevron-right rtl:rotate-180"></i>
                                 </a>
                             </li>
                         @else
                             <li class="page-item disabled">
-                                <span class="page-link">
-                                    <i class="fas fa-chevron-right"></i>
+                                <span class="page-link" aria-hidden="true">
+                                    <i class="fas fa-chevron-right rtl:rotate-180"></i>
                                 </span>
                             </li>
                         @endif
+                    </ul>
                     </nav>
                 </div>
             @endif
@@ -209,7 +211,7 @@
                 <h3 class="text-xl font-bold text-gray-600 mb-2">{{ __('No Books Found') }}</h3>
                 @if ($search !== '' || $category)
                     <p class="text-gray-500">{{ __('No books match your search or filter.') }}
-                        <a href="{{ route('books.index') }}" class="text-blue-700 hover:underline">{{ __('Clear search and filter') }}</a></p>
+                        <a href="{{ route('books.index') }}" class="text-blue-700 underline">{{ __('Clear search and filter') }}</a></p>
                 @else
                     <p class="text-gray-500">{{ __('No books have been uploaded yet.') }}</p>
                 @endif

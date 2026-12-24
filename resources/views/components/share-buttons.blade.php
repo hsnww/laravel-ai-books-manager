@@ -41,7 +41,7 @@
 
     {{-- الجوال: قائمة المشاركة في الجهاز --}}
     <button type="button" x-show="native" x-cloak @click="shareNative()"
-            class="inline-flex items-center gap-2 rounded-full bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700">
+            class="inline-flex items-center gap-2 rounded-full bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800">
         <i class="fas fa-share-alt"></i>{{ __('Share') }}
     </button>
 

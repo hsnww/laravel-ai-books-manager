@@ -172,7 +172,7 @@
     @endphp
     <section id="contents" class="max-w-4xl mx-auto px-4 pb-12 scroll-mt-32 md:scroll-mt-20">
         <h2 class="text-xl font-bold text-stone-900 mb-4">
-            {{ __('Contents') }} <span class="text-sm font-normal text-stone-400 tabular-nums">({{ $chapters->count() }})</span>
+            {{ __('Contents') }} <span class="text-sm font-normal text-stone-500 tabular-nums">({{ $chapters->count() }})</span>
         </h2>
 
         <div class="bg-white rounded-2xl ring-1 ring-stone-200 overflow-hidden">

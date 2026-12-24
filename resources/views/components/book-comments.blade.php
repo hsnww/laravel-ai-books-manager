@@ -48,7 +48,7 @@
                     @enderror
                     <div class="flex items-center justify-between gap-3">
                         <p class="text-xs text-stone-500">{{ __('Commenting as :name', ['name' => $user->name]) }}</p>
-                        <button type="submit" class="rounded-lg bg-amber-600 px-5 py-2 font-semibold text-white hover:bg-amber-700">{{ __('Post comment') }}</button>
+                        <button type="submit" class="rounded-lg bg-amber-700 px-5 py-2 font-semibold text-white hover:bg-amber-800">{{ __('Post comment') }}</button>
                     </div>
                 </form>
             @else

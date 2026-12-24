@@ -29,7 +29,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between items-center py-4">
                 <div class="flex items-center">
-                    <a href="{{ route('home') }}" class="me-4 p-2 rounded-full bg-blue-100 hover:bg-blue-200 transition duration-200">
+                    <a href="{{ route('home') }}" aria-label="{{ __('Home') }}" title="{{ __('Home') }}" class="me-4 p-2 rounded-full bg-blue-100 hover:bg-blue-200 transition duration-200">
                         <i class="fas fa-arrow-left text-blue-600"></i>
                     </a>
                     <i class="fas fa-brain text-blue-600 text-2xl me-3"></i>

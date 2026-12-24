@@ -6,7 +6,7 @@
             {{ $n }}
         </span>
         <span class="min-w-0 flex-1 font-medium text-stone-800 group-hover:text-blue-700 leading-snug" dir="{{ $contentDir }}">{{ $chapter->title }}</span>
-        <span class="shrink-0 flex items-center gap-3 text-xs text-stone-400">
+        <span class="shrink-0 flex items-center gap-3 text-xs text-stone-500">
             @if ($chapter->summary)
                 <i class="fas fa-align-left hidden sm:inline" title="{{ __('Has summary') }}"></i>
             @endif

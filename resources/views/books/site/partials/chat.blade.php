@@ -106,7 +106,7 @@
                 @auth
                     <form method="POST" action="{{ route('verification.send') }}">
                         @csrf
-                        <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700">{{ __('Resend Verification Email') }}</button>
+                        <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-700 text-white text-xs font-semibold hover:bg-amber-800">{{ __('Resend Verification Email') }}</button>
                     </form>
                 @endauth
             </div>

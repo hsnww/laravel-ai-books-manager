@@ -74,10 +74,12 @@
             var bar = document.createElement('div');
             bar.setAttribute('role', 'dialog');
             bar.setAttribute('aria-live', 'polite');
+            bar.setAttribute('aria-labelledby', 'nibras-consent-text');
             bar.style.cssText = 'position:fixed;z-index:60;inset-inline:12px;bottom:12px;max-width:640px;margin-inline:auto;'
                 + 'background:#1c1917;color:#e7e5e4;border-radius:14px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.25);'
                 + 'display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;font-size:14px;line-height:1.6;direction:' + (rtl ? 'rtl' : 'ltr');
             var p = document.createElement('p');
+            p.id = 'nibras-consent-text';
             p.style.cssText = 'margin:0;flex:1 1 280px';
             p.textContent = t.message + ' ';
             var a = document.createElement('a');

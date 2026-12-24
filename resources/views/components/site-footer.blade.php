@@ -19,7 +19,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
         {{-- عن الموقع --}}
         <div>
-            <a href="{{ route('home') }}" aria-label="{{ \App\Support\Site::name() }}">
+            <a href="{{ route('home') }}">
                 <x-site-logo :tagline="true" :dark="true" />
             </a>
             <p class="mt-3 text-sm leading-relaxed text-stone-400">
@@ -77,17 +77,17 @@
     </div>
 
     <div class="border-t border-stone-800">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-stone-500">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-stone-400">
             <p>&copy; {{ date('Y') }} {{ \App\Support\Site::name() }}. {{ __('All rights reserved.') }}</p>
             <p>{{ __('Built with Laravel · Texts processed with Claude and Gemini') }}</p>
         </div>
         {{-- مطلوبة من Google بدل شارة reCAPTCHA العائمة المخفية --}}
         @if (\App\Rules\Recaptcha::enabled())
-            <p class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-5 -mt-2 text-[11px] text-stone-600">
+            <p class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-5 -mt-2 text-[11px] text-stone-400">
                 {{ __('This site is protected by reCAPTCHA, and the Google') }}
-                <a href="https://policies.google.com/privacy" class="underline hover:text-stone-400" rel="noopener" target="_blank">{{ __('Privacy Policy') }}</a>
+                <a href="https://policies.google.com/privacy" class="underline hover:text-stone-200" rel="noopener" target="_blank">{{ __('Privacy Policy') }}</a>
                 {{ __('and') }}
-                <a href="https://policies.google.com/terms" class="underline hover:text-stone-400" rel="noopener" target="_blank">{{ __('Terms of Service') }}</a>
+                <a href="https://policies.google.com/terms" class="underline hover:text-stone-200" rel="noopener" target="_blank">{{ __('Terms of Service') }}</a>
                 {{ __('apply.') }}
             </p>
         @endif

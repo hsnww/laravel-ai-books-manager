@@ -89,7 +89,8 @@
                 <!-- لغة المحتوى = لغة الموقع -->
                 @if ($languages->count() > 1)
                     <div class="relative" x-data="{ open: false }" @keydown.escape.window="open = false">
-                        <button type="button" @click="open = !open" :aria-expanded="open"
+                        <button type="button" @click="open = !open" :aria-expanded="open" aria-haspopup="true"
+                                aria-label="{{ __('Read this book in') }}: {{ $site->nativeName($language) }}"
                                 class="px-3 py-2 rounded-lg text-stone-600 hover:bg-stone-100 hover:text-stone-900 flex items-center gap-1.5">
                             <i class="fas fa-globe"></i>
                             <span class="hidden sm:inline">{{ $site->nativeName($language) }}</span>

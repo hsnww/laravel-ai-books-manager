@@ -74,7 +74,7 @@
                     {{ __('We use your email only to reply to you.') }}
                     <a href="{{ route('privacy') }}" class="underline">{{ __('Privacy policy') }}</a>
                 </p>
-                <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-5 py-2.5 font-semibold text-white hover:bg-amber-700">
+                <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-amber-700 px-5 py-2.5 font-semibold text-white hover:bg-amber-800">
                     <i class="fas fa-paper-plane"></i>{{ __('Send') }}
                 </button>
             </div>

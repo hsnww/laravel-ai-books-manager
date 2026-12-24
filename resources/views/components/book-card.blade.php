@@ -66,7 +66,7 @@
                     </span>
                 @endif
                 @if ($card->original_language)
-                    <span class="text-stone-400 dark:text-gray-400">{{ app(\App\Services\BookSiteService::class)->nativeName($card->original_language) }}</span>
+                    <span class="text-stone-500 dark:text-gray-400">{{ app(\App\Services\BookSiteService::class)->nativeName($card->original_language) }}</span>
                 @endif
                 {{-- تثبيت الكتاب (للمسجلين): يظهر أعلى المكتبة والرئيسية للوصول السريع --}}
                 @auth

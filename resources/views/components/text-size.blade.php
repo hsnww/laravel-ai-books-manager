@@ -20,16 +20,17 @@
      role="group" aria-label="{{ __('Text size') }}">
     <button type="button" @click="step(-1)" :disabled="scale <= steps[0]"
             class="w-8 h-8 grid place-items-center rounded-s-lg hover:bg-stone-100 disabled:opacity-30 disabled:hover:bg-transparent"
-            title="{{ __('Smaller text') }}" aria-label="{{ __('Smaller text') }}">
-        <span class="text-[11px] font-bold leading-none">A−</span>
+            title="{{ __('Smaller text') }}">
+        <span class="text-[11px] font-bold leading-none">A−</span><span class="sr-only">{{ __('Smaller text') }}</span>
     </button>
     <button type="button" @click="set(1)"
             class="h-8 px-1.5 text-[11px] tabular-nums hover:bg-stone-100 border-x border-stone-200"
-            title="{{ __('Default size') }}" aria-label="{{ __('Default size') }}"
-            x-text="Math.round(scale * 100) + '%'">100%</button>
+            title="{{ __('Default size') }}">
+        <span x-text="Math.round(scale * 100) + '%'">100%</span><span class="sr-only">{{ __('Default size') }}</span>
+    </button>
     <button type="button" @click="step(1)" :disabled="scale >= steps[steps.length - 1]"
             class="w-8 h-8 grid place-items-center rounded-e-lg hover:bg-stone-100 disabled:opacity-30 disabled:hover:bg-transparent"
-            title="{{ __('Larger text') }}" aria-label="{{ __('Larger text') }}">
-        <span class="text-base font-bold leading-none">A+</span>
+            title="{{ __('Larger text') }}">
+        <span class="text-base font-bold leading-none">A+</span><span class="sr-only">{{ __('Larger text') }}</span>
     </button>
 </div>

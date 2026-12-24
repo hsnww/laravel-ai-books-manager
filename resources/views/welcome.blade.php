@@ -122,7 +122,7 @@
                 </h3>
                 <div class="flex flex-wrap gap-2">
                     <a href="{{ route('books.index') }}" 
-                       class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition duration-200">
+                       class="inline-flex items-center px-4 py-2 bg-green-700 hover:bg-green-800 text-white rounded-lg transition duration-200">
                         <i class="fas fa-list me-2"></i>
                         {{ __('Browse the library') }}
                     </a>
