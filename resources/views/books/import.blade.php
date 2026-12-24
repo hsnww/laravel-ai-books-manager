@@ -8,7 +8,6 @@
     <meta name="robots" content="noindex, nofollow">
     <title>{{ __('Import text') }} · {{ $bookTitle }}</title>
     @include('partials.fonts')
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="book-site bg-stone-100 text-stone-800 antialiased"

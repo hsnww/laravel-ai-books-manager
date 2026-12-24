@@ -6,7 +6,6 @@
     <title>{{ $info?->title ?: $book->book_identify }} · {{ \App\Support\Site::name() }}</title>
     @include('partials.fonts')
     @include('partials.analytics')
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="book-site bg-stone-50 text-stone-800 antialiased min-h-screen grid place-items-center px-4">

@@ -8,7 +8,6 @@
     <meta name="robots" content="noindex, nofollow">
     <title>{{ __('Run') }} #{{ $run->id }} · {{ $bookTitle }}</title>
     @include('partials.fonts')
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="bg-gray-100 text-stone-800 antialiased min-h-screen"

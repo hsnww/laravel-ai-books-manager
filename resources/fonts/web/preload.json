@@ -1,0 +1,18 @@
+{
+    "rtl": [
+        "resources/fonts/web/ibmplexsansarabic-400-arabic-latin.woff2",
+        "resources/fonts/web/ibmplexsansarabic-500-arabic-latin.woff2",
+        "resources/fonts/web/ibmplexsansarabic-600-arabic-latin.woff2",
+        "resources/fonts/fa/fa-solid-900.woff2",
+        "resources/fonts/fa/fa-brands-400.woff2"
+    ],
+    "ltr": [
+        "resources/fonts/web/inter-UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2",
+        "resources/fonts/fa/fa-solid-900.woff2",
+        "resources/fonts/fa/fa-brands-400.woff2"
+    ],
+    "read": {
+        "rtl": "resources/fonts/web/notonaskharabic-arabic-latin.woff2",
+        "ltr": "resources/fonts/web/literata-or3PQ6P12-iJxAIgLa78DkTtAoDhk0oVpaK3YLanFLHpPf2TbLi4J_HWTA.woff2"
+    }
+}

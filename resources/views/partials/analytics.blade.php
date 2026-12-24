@@ -26,10 +26,26 @@
     ];
 @endphp
 @unless ($gaSkip)
-<script async src="https://www.googletagmanager.com/gtag/js?id={{ $gaId }}"></script>
 <script>
     window.dataLayer = window.dataLayer || [];
     function gtag() { dataLayer.push(arguments); }
+
+    // مكتبة gtag (~180KB) تُحمَّل بعد اكتمال الصفحة حتى لا تؤخر عرضها؛ الأوامر أدناه تنتظرها في dataLayer
+    // فلا تضيع زيارة. وإن غادر الزائر قبل اكتمال الصفحة تُحمَّل عند إخفائها، فتُرسل الزيارة.
+    (function () {
+        var loaded = false;
+        function load() {
+            if (loaded) return;
+            loaded = true;
+            var s = document.createElement('script');
+            s.async = true;
+            s.src = 'https://www.googletagmanager.com/gtag/js?id=' + @json($gaId);
+            document.head.appendChild(s);
+        }
+        if (document.readyState === 'complete') setTimeout(load, 0);
+        else window.addEventListener('load', function () { setTimeout(load, 0); });
+        document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') load(); });
+    })();
 
     // الإعلانات ممنوعة دائمًا؛ التحليلات موقوفة افتراضيًا في المنطقة الأوروبية حتى الموافقة
     gtag('consent', 'default', {

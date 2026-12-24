@@ -26,7 +26,6 @@
     <!-- Fonts -->
     @include('partials.fonts')
     @include('partials.analytics')
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 
     <!-- Styles -->
     @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
@@ -127,7 +126,8 @@
                 <h3 class="text-lg font-semibold text-gray-900 mb-3"><i class="fas fa-star text-amber-500 me-1.5"></i>{{ __('Featured books') }}</h3>
                 <x-books-grid default="grid" key="featured" :toggle="false">
                     @foreach ($featured as $card)
-                        <x-book-card :card="$card" />
+                        {{-- أول ما يراه الزائر: أغلفة الصف الأول تُطلب فورًا (LCP) --}}
+                        <x-book-card :card="$card" :eager="$loop->index < 2 ? 'high' : $loop->index < 4" />
                     @endforeach
                 </x-books-grid>
             </section>
@@ -149,7 +149,8 @@
         @if($books->count() > 0)
             <x-books-grid class="mb-8" default="grid" key="library">
                 @foreach($cards as $card)
-                    <x-book-card :card="$card" />
+                    {{-- دون كتب مختارة فوقها، هذه الشبكة أول ما يراه الزائر --}}
+                    <x-book-card :card="$card" :eager="$featured->isEmpty() && $loop->index < 4 ? ($loop->index < 2 ? 'high' : true) : false" />
                 @endforeach
             </x-books-grid>
 

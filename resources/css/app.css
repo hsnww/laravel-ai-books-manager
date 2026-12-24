@@ -1,3 +1,7 @@
+/* الخطوط والأيقونات من نطاق الموقع (tools/build-web-fonts.py): لا تنتظر الصفحة خدمات خارجية لترسم */
+@import './fonts.css';
+@import './icons.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

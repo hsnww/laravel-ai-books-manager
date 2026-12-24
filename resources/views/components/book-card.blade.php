@@ -1,4 +1,6 @@
-@props(['card'])
+@props(['card', 'eager' => false])
+
+{{-- eager: من أول البطاقات الظاهرة دون تمرير، فيُطلب غلافها فورًا (ليس lazy)، وأول بطاقتين بأولوية عالية --}}
 
 @php
     $book = $card->book;
@@ -32,10 +34,12 @@
                     <x-book-cover :cover="$behind" :decorative="true" class="w-full h-full" />
                 </div>
             @endforeach
-            <x-book-cover :cover="$card->cover" class="relative rounded-lg shadow-md group-hover:shadow-lg transition w-full" />
+            <x-book-cover :cover="$card->cover" class="relative rounded-lg shadow-md group-hover:shadow-lg transition w-full"
+                          :loading="$eager ? 'eager' : 'lazy'" :fetchpriority="$eager === 'high' ? 'high' : null" />
         </div>
     @elseif ($card->cover)
         <x-book-cover :cover="$card->cover" class="rounded-lg shadow-sm group-hover:shadow-md transition"
+                      :loading="$eager ? 'eager' : 'lazy'" :fetchpriority="$eager === 'high' ? 'high' : null"
                       x-bind:class="$data.view === 'list' ? 'w-20 sm:w-24' : 'w-full max-w-[14rem] mx-auto sm:max-w-none mb-4'" />
     @endif
 
