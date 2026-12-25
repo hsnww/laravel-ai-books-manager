@@ -1459,5 +1459,19 @@
     "Edit": "تعديل",
     "Edit book": "تعديل الكتاب",
     "Previous page": "الصفحة السابقة",
-    "Next page": "الصفحة التالية"
+    "Next page": "الصفحة التالية",
+    "Add category": "إضافة تصنيف",
+    "Click to edit the categories": "انقر لتعديل التصنيفات",
+    "Categories saved.": "حُفظت التصنيفات.",
+    "Without a category": "بلا تصنيف",
+    "Add categories": "إضافة تصنيفات",
+    "Remove categories": "إزالة تصنيفات",
+    "Replace categories": "استبدال التصنيفات",
+    "The chosen categories are added; the books keep the categories they already have.": "تُضاف التصنيفات المختارة، وتبقى للكتب تصنيفاتها الحالية.",
+    "Only the chosen categories are removed from the selected books.": "تُزال التصنيفات المختارة فقط من الكتب المحددة.",
+    "The selected books will have exactly the chosen categories; any other category they have is removed. Choose none to clear their categories.": "ستكون تصنيفات الكتب المحددة هي المختارة فقط، ويُزال أي تصنيف آخر لها. لا تختر شيئًا لمسح تصنيفاتها.",
+    "Added «:categories» to :n books.": "أُضيف «:categories» إلى :n كتاب.",
+    "Removed «:categories» from :n books.": "أُزيل «:categories» من :n كتاب.",
+    "Cleared the categories of :n books.": "مُسحت تصنيفات :n كتاب.",
+    "The categories of :n books are now «:categories».": "أصبحت تصنيفات :n كتاب «:categories»."
 }

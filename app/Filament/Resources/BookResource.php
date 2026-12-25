@@ -166,11 +166,25 @@ class BookResource extends Resource
                     ->action(fn (Book $record) => $record->update(['featured_at' => $record->featured_at ? null : now()]))
                     ->tooltip(__('Click to feature or unfeature')),
 
+                // نقرة على التصنيفات تفتح نافذة صغيرة لتعديلها دون فتح صفحة الكتاب
                 Tables\Columns\TextColumn::make('categories_list')
                     ->label(__('Categories'))
                     ->getStateUsing(fn (Book $record) => $record->categories->map->name()->all())
                     ->badge()
-                    ->color('gray'),
+                    ->color('gray')
+                    ->placeholder(__('Add category'))
+                    ->tooltip(__('Click to edit the categories'))
+                    ->action(
+                        Tables\Actions\Action::make('editCategories')
+                            ->modalHeading(fn (Book $record) => __('Categories') . ' · ' . (\App\Support\AdminBookInfo::display($record)?->title ?? $record->book_identify))
+                            ->modalWidth('lg')
+                            ->fillForm(fn (Book $record) => ['categories' => $record->categories->pluck('id')->all()])
+                            ->form([self::categoriesCheckboxList()->required(false)])
+                            ->action(function (Book $record, array $data) {
+                                self::applyCategories([$record->id], $data['categories'] ?? [], 'replace');
+                                \Filament\Notifications\Notification::make()->success()->title(__('Categories saved.'))->send();
+                            })
+                    ),
 
                 // إظهار/إخفاء للزوار بنقرة واحدة
                 Tables\Columns\ToggleColumn::make('is_published')
@@ -234,6 +248,12 @@ class BookResource extends Resource
                     ->relationship('categories', 'slug')
                     ->getOptionLabelFromRecordUsing(fn ($record) => $record->name())
                     ->multiple(),
+
+                // الكتب التي لم تُصنَّف بعد: لتصنيفها دفعة بعد دفعة
+                Tables\Filters\Filter::make('uncategorized')
+                    ->label(__('Without a category'))
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->whereDoesntHave('categories')),
 
                 Tables\Filters\TernaryFilter::make('is_published')
                     ->label(__('Visible to visitors')),
@@ -321,7 +341,112 @@ class BookResource extends Resource
                         ->action(fn ($records) => $records->each->update(['series_id' => null, 'volume_number' => null]))
                         ->deselectRecordsAfterCompletion(),
                 ])->label(__('Volumes')),
-            ]);
+                // تصنيف الكتب المحددة دفعة واحدة
+                Tables\Actions\BulkActionGroup::make([
+                    Tables\Actions\BulkAction::make('addCategories')
+                        ->label(__('Add categories'))
+                        ->icon('heroicon-o-plus-circle')
+                        ->modalWidth('lg')
+                        ->modalDescription(__('The chosen categories are added; the books keep the categories they already have.'))
+                        ->form([self::categoriesCheckboxList()])
+                        ->action(fn ($records, array $data) => self::notifyCategories(
+                            self::applyCategories($records->modelKeys(), $data['categories'], 'add'), $data['categories'], 'add'))
+                        ->deselectRecordsAfterCompletion(),
+                    Tables\Actions\BulkAction::make('removeCategories')
+                        ->label(__('Remove categories'))
+                        ->icon('heroicon-o-minus-circle')
+                        ->modalWidth('lg')
+                        ->modalDescription(__('Only the chosen categories are removed from the selected books.'))
+                        ->form([self::categoriesCheckboxList()])
+                        ->action(fn ($records, array $data) => self::notifyCategories(
+                            self::applyCategories($records->modelKeys(), $data['categories'], 'remove'), $data['categories'], 'remove'))
+                        ->deselectRecordsAfterCompletion(),
+                    Tables\Actions\BulkAction::make('replaceCategories')
+                        ->label(__('Replace categories'))
+                        ->icon('heroicon-o-arrow-path')
+                        ->color('warning')
+                        ->modalWidth('lg')
+                        ->modalDescription(__('The selected books will have exactly the chosen categories; any other category they have is removed. Choose none to clear their categories.'))
+                        ->form([self::categoriesCheckboxList()->required(false)])
+                        ->action(fn ($records, array $data) => self::notifyCategories(
+                            self::applyCategories($records->modelKeys(), $data['categories'] ?? [], 'replace'), $data['categories'] ?? [], 'replace'))
+                        ->deselectRecordsAfterCompletion(),
+                ])->label(__('Categories'))->icon('heroicon-o-tag'),
+            ])
+            ->paginationPageOptions([10, 25, 50, 100, 200])
+            ->defaultPaginationPageOption(10);
+    }
+
+    /** مربعات اختيار التصنيفات (للنافذة الفردية والإجراءات الجماعية) */
+    public static function categoriesCheckboxList(): Forms\Components\CheckboxList
+    {
+        return Forms\Components\CheckboxList::make('categories')
+            ->label(__('Categories'))
+            ->options(fn () => \App\Models\Category::ordered()->get()->mapWithKeys(fn ($c) => [$c->id => $c->name()])->all())
+            ->columns(3)
+            ->bulkToggleable()
+            ->required();
+    }
+
+    /**
+     * يطبّق التصنيفات على كتب كثيرة باستعلامات قليلة (لا كتابًا بعد كتاب).
+     * add: يضيف ويبقي الموجود؛ remove: يزيل المختار فقط؛ replace: يجعلها المختارة فقط.
+     * يعيد عدد الكتب.
+     */
+    public static function applyCategories(array $bookIds, array $categoryIds, string $mode): int
+    {
+        $bookIds = array_values(array_unique(array_map('intval', $bookIds)));
+        $categoryIds = array_values(array_unique(array_map('intval', $categoryIds)));
+        if (! $bookIds) {
+            return 0;
+        }
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($bookIds, $categoryIds, $mode) {
+            foreach (array_chunk($bookIds, 500) as $chunk) {
+                $pivot = fn () => \Illuminate\Support\Facades\DB::table('book_category')->whereIn('book_id', $chunk);
+
+                if ($mode === 'remove') {
+                    $pivot()->whereIn('category_id', $categoryIds)->delete();
+
+                    continue;
+                }
+                if ($mode === 'replace') {
+                    $categoryIds
+                        ? $pivot()->whereNotIn('category_id', $categoryIds)->delete()
+                        : $pivot()->delete();
+                }
+                $rows = [];
+                foreach ($chunk as $bookId) {
+                    foreach ($categoryIds as $categoryId) {
+                        $rows[] = ['book_id' => $bookId, 'category_id' => $categoryId];
+                    }
+                }
+                if ($rows) {
+                    \Illuminate\Support\Facades\DB::table('book_category')->insertOrIgnore($rows);
+                }
+            }
+        });
+
+        // جدول الربط لا يطلق أحداث النموذج: تُبطَل الصفحات المخزنة هنا
+        foreach ($bookIds as $bookId) {
+            \App\Support\PageCache::bumpBook($bookId);
+        }
+        \App\Support\PageCache::bumpListing();
+
+        return count($bookIds);
+    }
+
+    private static function notifyCategories(int $books, array $categoryIds, string $mode): void
+    {
+        $names = \App\Models\Category::whereIn('id', $categoryIds)->orderBy('sort')->get()->map->name()->implode('، ');
+        $title = match ($mode) {
+            'add' => __('Added «:categories» to :n books.', ['categories' => $names, 'n' => $books]),
+            'remove' => __('Removed «:categories» from :n books.', ['categories' => $names, 'n' => $books]),
+            default => $names === ''
+                ? __('Cleared the categories of :n books.', ['n' => $books])
+                : __('The categories of :n books are now «:categories».', ['categories' => $names, 'n' => $books]),
+        };
+        \Filament\Notifications\Notification::make()->success()->title($title)->send();
     }
 
     /**
