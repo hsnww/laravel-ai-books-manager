@@ -226,6 +226,12 @@ class Book extends Model
         return $this->belongsToMany(Category::class, 'book_category')->orderBy('sort');
     }
 
+    /** تصنيفات اقترحها الذكاء الاصطناعي ولم تُراجَع بعد */
+    public function categorySuggestion(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(CategorySuggestion::class);
+    }
+
     /** المستخدمون الذين ثبّتوا الكتاب (وصول سريع) */
     public function pinnedBy(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
     {

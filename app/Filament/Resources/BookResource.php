@@ -126,7 +126,7 @@ class BookResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['bookInfos', 'categories', 'series']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['bookInfos', 'categories', 'series', 'categorySuggestion']))
             // الأحدث أولًا (كان بلا فرز فتظهر الكتب الجديدة في آخر صفحة)
             ->defaultSort('created_at', 'desc')
             ->columns([
@@ -179,12 +179,28 @@ class BookResource extends Resource
                             ->modalHeading(fn (Book $record) => __('Categories') . ' · ' . (\App\Support\AdminBookInfo::display($record)?->title ?? $record->book_identify))
                             ->modalWidth('lg')
                             ->fillForm(fn (Book $record) => ['categories' => $record->categories->pluck('id')->all()])
-                            ->form([self::categoriesCheckboxList()->required(false)])
+                            ->form(fn (Book $record) => [self::categoriesCheckboxList()->required(false)
+                                ->helperText($record->categorySuggestion
+                                    ? __('AI suggestion: :categories', ['categories' => implode('، ', $record->categorySuggestion->names()) ?: __('No category fits')])
+                                    : null)])
                             ->action(function (Book $record, array $data) {
                                 self::applyCategories([$record->id], $data['categories'] ?? [], 'replace');
+                                // حفظها المدير بنفسه: الاقتراح رُوجع
+                                $record->categorySuggestion?->delete();
                                 \Filament\Notifications\Notification::make()->success()->title(__('Categories saved.'))->send();
                             })
                     ),
+
+                // اقتراح الذكاء الاصطناعي المنتظر للمراجعة (لا يظهر للزوار)
+                Tables\Columns\TextColumn::make('category_suggestion')
+                    ->label(__('AI suggestion'))
+                    ->getStateUsing(fn (Book $record) => $record->categorySuggestion
+                        ? ($record->categorySuggestion->names() ?: [__('No category fits')])
+                        : null)
+                    ->badge()
+                    ->color('info')
+                    ->icon('heroicon-o-sparkles')
+                    ->toggleable(),
 
                 // إظهار/إخفاء للزوار بنقرة واحدة
                 Tables\Columns\ToggleColumn::make('is_published')
@@ -254,6 +270,12 @@ class BookResource extends Resource
                     ->label(__('Without a category'))
                     ->toggle()
                     ->query(fn (Builder $query) => $query->whereDoesntHave('categories')),
+
+                // كتب لها اقتراح من الذكاء الاصطناعي ينتظر المراجعة
+                Tables\Filters\Filter::make('has_suggestion')
+                    ->label(__('Has an AI category suggestion'))
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->whereHas('categorySuggestion')),
 
                 Tables\Filters\TernaryFilter::make('is_published')
                     ->label(__('Visible to visitors')),
@@ -372,6 +394,68 @@ class BookResource extends Resource
                             self::applyCategories($records->modelKeys(), $data['categories'] ?? [], 'replace'), $data['categories'] ?? [], 'replace'))
                         ->deselectRecordsAfterCompletion(),
                 ])->label(__('Categories'))->icon('heroicon-o-tag'),
+                // اقتراح التصنيفات بالذكاء الاصطناعي، ثم مراجعتها قبل الحفظ
+                Tables\Actions\BulkActionGroup::make([
+                    Tables\Actions\BulkAction::make('suggestCategories')
+                        ->label(__('Suggest categories with AI'))
+                        ->icon('heroicon-o-sparkles')
+                        ->modalWidth('lg')
+                        ->modalDescription(__('The AI reads the title, author and summary of each book and suggests up to two categories. Nothing is saved to the books until you approve the suggestions.'))
+                        ->form([
+                            Forms\Components\Select::make('provider')
+                                ->label(__('AI model'))
+                                ->options(fn () => \App\Jobs\TranslateSourceBookInfoJob::providerOptions())
+                                ->default(fn () => app(\App\Services\AiProcessorService::class)->defaultProvider())
+                                ->required(),
+                            Forms\Components\Toggle::make('only_uncategorized')
+                                ->label(__('Skip books that already have a category'))
+                                ->default(true),
+                        ])
+                        ->action(function ($records, array $data) {
+                            $ids = $data['only_uncategorized']
+                                ? $records->filter(fn (Book $b) => $b->categories->isEmpty())->modelKeys()
+                                : $records->modelKeys();
+                            if (! $ids) {
+                                \Filament\Notifications\Notification::make()->warning()->title(__('All the selected books already have a category.'))->send();
+
+                                return;
+                            }
+                            \App\Jobs\SuggestBookCategoriesJob::dispatchFor($ids, $data['provider']);
+                            \Filament\Notifications\Notification::make()->success()
+                                ->title(__('Suggestions requested for :n books.', ['n' => count($ids)]))
+                                ->body(__('They appear in the «AI suggestion» column within a few minutes. Use the «Has an AI category suggestion» filter to review them.'))
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    Tables\Actions\BulkAction::make('approveSuggestions')
+                        ->label(__('Approve AI suggestions'))
+                        ->icon('heroicon-o-check-circle')
+                        ->color('success')
+                        ->modalWidth('lg')
+                        ->modalDescription(__('Only the selected books that have a suggestion are changed. Check the «AI suggestion» column first, and correct any book with the categories column before approving.'))
+                        ->form([
+                            Forms\Components\Radio::make('mode')
+                                ->label(__('How to save'))
+                                ->options(['add' => __('Add to the categories the book has'), 'replace' => __('Replace the categories the book has')])
+                                ->default('add')
+                                ->required(),
+                        ])
+                        ->action(function ($records, array $data) {
+                            $n = self::approveSuggestions($records->modelKeys(), $data['mode']);
+                            \Filament\Notifications\Notification::make()->success()->title(__('Approved the suggestions of :n books.', ['n' => $n]))->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    Tables\Actions\BulkAction::make('discardSuggestions')
+                        ->label(__('Discard AI suggestions'))
+                        ->icon('heroicon-o-x-circle')
+                        ->color('gray')
+                        ->requiresConfirmation()
+                        ->action(function ($records) {
+                            $n = \App\Models\CategorySuggestion::whereIn('book_id', $records->modelKeys())->delete();
+                            \Filament\Notifications\Notification::make()->success()->title(__('Discarded the suggestions of :n books.', ['n' => $n]))->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                ])->label(__('AI categories'))->icon('heroicon-o-sparkles'),
             ])
             ->paginationPageOptions([10, 25, 50, 100, 200])
             ->defaultPaginationPageOption(10);
@@ -434,6 +518,23 @@ class BookResource extends Resource
         \App\Support\PageCache::bumpListing();
 
         return count($bookIds);
+    }
+
+    /**
+     * يعتمد الاقتراحات: يحفظ تصنيفات كل كتاب له اقتراح ثم يحذف الاقتراح. الكتب ذات الاقتراح
+     * نفسه تُحفظ معًا. اقتراح فارغ (لا يناسبه تصنيف) يُحذف فقط. يعيد عدد الكتب.
+     */
+    public static function approveSuggestions(array $bookIds, string $mode): int
+    {
+        $suggestions = \App\Models\CategorySuggestion::whereIn('book_id', $bookIds)->get();
+        $groups = $suggestions->filter(fn ($s) => ! empty($s->category_ids))
+            ->groupBy(fn ($s) => implode(',', collect($s->category_ids)->map(fn ($id) => (int) $id)->sort()->all()));
+        foreach ($groups as $key => $group) {
+            self::applyCategories($group->pluck('book_id')->all(), explode(',', $key), $mode === 'replace' ? 'replace' : 'add');
+        }
+        \App\Models\CategorySuggestion::whereIn('book_id', $suggestions->pluck('book_id'))->delete();
+
+        return $suggestions->count();
     }
 
     private static function notifyCategories(int $books, array $categoryIds, string $mode): void
