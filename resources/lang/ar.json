@@ -1558,5 +1558,12 @@
     "existing": "موجود",
     "new": "جديد",
     "translator": "مترجم",
-    "«existing» links the book to an author already registered; «new» creates the author. Their biography and languages are then written in the background.": "«موجود» يربط الكتاب بمؤلف مسجل؛ «جديد» ينشئ المؤلف. ثم تُكتب نبذته ولغاته في الخلفية."
+    "«existing» links the book to an author already registered; «new» creates the author. Their biography and languages are then written in the background.": "«موجود» يربط الكتاب بمؤلف مسجل؛ «جديد» ينشئ المؤلف. ثم تُكتب نبذته ولغاته في الخلفية.",
+    ":count authors and translators": "عدد المؤلفين والمترجمين: :count",
+    "Search authors": "ابحث عن مؤلف",
+    "Letters": "الحروف",
+    "Books: :count": "الكتب: :count",
+    "Translations: :count": "الترجمات: :count",
+    "No authors yet.": "لا يوجد مؤلفون بعد.",
+    "Authors and translators of the books on :site: biographies, dates and their available books.": "مؤلفو كتب :site ومترجموها: نبذة عن كل منهم وتواريخه وكتبه المتاحة."
 }

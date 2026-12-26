@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  */
 class CachePublicPage
 {
-    private const LISTING_ROUTES = ['home', 'books.index', 'privacy', 'terms', 'authors.show'];
+    private const LISTING_ROUTES = ['home', 'books.index', 'privacy', 'terms', 'authors.index', 'authors.show'];
 
     /** معاملات الرابط التي تغيّر الصفحة؛ رابط فيه غيرها (utm وغيره) لا يُخزن حتى لا تتضخم النسخ */
     private const QUERY = ['page', 'category', 'lang'];

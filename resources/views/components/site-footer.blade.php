@@ -33,6 +33,7 @@
             <ul class="mt-3 space-y-2 text-sm">
                 <li><a href="{{ route('home') }}" class="hover:text-white"><i class="fas fa-home w-5 text-stone-500"></i>{{ __('Home') }}</a></li>
                 <li><a href="{{ route('books.index') }}" class="hover:text-white"><i class="fas fa-book-open w-5 text-stone-500"></i>{{ __('Library') }}</a></li>
+                <li><a href="{{ route('authors.index') }}" class="hover:text-white"><i class="fas fa-feather-alt w-5 text-stone-500"></i>{{ __('Authors') }}</a></li>
                 @auth
                     <li><a href="{{ route('dashboard') }}" class="hover:text-white"><i class="fas fa-th-large w-5 text-stone-500"></i>{{ __('Dashboard') }}</a></li>
                 @else

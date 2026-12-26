@@ -253,6 +253,7 @@ class SitemapController extends Controller
             $static(route('home')),
             $static(route('privacy')),
             $static(route('terms')),
+            $static(route('authors.index')),
             // صفحة المكتبة تعرض كل الأغلفة
             // أغلفة الكتب الظاهرة فقط (المخفي لا تُكشف صورته أيضًا)
             $static(route('books.index'), \App\Models\BookCover::whereHas('book', fn ($q) => $q->published())->orderBy('id')->get()->map->url()->all()),

@@ -30,11 +30,13 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="bg-gray-50 text-gray-900">
-    <x-site-header active="library" />
+    <x-site-header active="authors" />
 
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <nav class="text-sm text-gray-500 mb-6" aria-label="{{ __('Breadcrumb') }}">
             <a href="{{ route('books.index') }}" class="hover:text-blue-700">{{ __('Library') }}</a>
+            <span class="mx-1.5" aria-hidden="true">/</span>
+            <a href="{{ route('authors.index') }}" class="hover:text-blue-700">{{ __('Authors') }}</a>
             <span class="mx-1.5" aria-hidden="true">/</span>
             <span dir="{{ $direction }}">{{ $name }}</span>
         </nav>

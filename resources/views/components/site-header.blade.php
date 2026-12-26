@@ -3,7 +3,7 @@
     الشعار، ثم أيقونات: المكتبة، اللغة (قائمة)، المستخدم (قائمة).
     - زائر: أيقونة مستخدم ← تسجيل جديد / تسجيل الدخول.
     - مسجّل: الحرف الأول + الاسم ← الملف الشخصي / لوحة التحكم / تسجيل الخروج.
-    $active: home | library | dashboard
+    $active: home | library | authors | dashboard
 --}}
 @props(['active' => null])
 @php
@@ -33,6 +33,13 @@
                @if ($active === 'library') aria-current="page" @endif
                class="{{ $iconBtn }} {{ $active === 'library' ? 'bg-blue-50 text-blue-700' : '' }}">
                 <i class="fas fa-book text-lg"></i>
+            </a>
+
+            {{-- المؤلفون --}}
+            <a href="{{ route('authors.index') }}" title="{{ __('Authors') }}" aria-label="{{ __('Authors') }}"
+               @if ($active === 'authors') aria-current="page" @endif
+               class="{{ $iconBtn }} {{ $active === 'authors' ? 'bg-blue-50 text-blue-700' : '' }}">
+                <i class="fas fa-feather-alt text-lg"></i>
             </a>
 
             {{-- اللغة --}}
