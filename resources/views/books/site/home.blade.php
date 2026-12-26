@@ -55,7 +55,26 @@
                 @endif
             </h1>
 
-            @if ($info?->author)
+            @php
+                $linkedPeople = $book->people;
+                $bookListed = $book->isListed();
+            @endphp
+            @if ($linkedPeople->isNotEmpty())
+                {{-- المؤلفون والمترجمون المربوطون: أسماؤهم بلغة الصفحة وروابط صفحاتهم --}}
+                <p class="mt-4 text-lg text-stone-600">
+                    <i class="fas fa-feather-alt me-2 text-stone-400"></i>
+                    @foreach ($linkedPeople->where('pivot.role', 'author') as $a)
+                        <a href="{{ $a->linkFrom($language, $bookListed) }}" class="hover:text-blue-700 hover:underline">{{ $a->name($language) }}</a>@if (! $loop->last)، @endif
+                    @endforeach
+                    @if (($translators = $linkedPeople->where('pivot.role', 'translator'))->isNotEmpty())
+                        <span class="block mt-1 text-base text-stone-500">{{ __('Translated by') }}
+                            @foreach ($translators as $t)
+                                <a href="{{ $t->linkFrom($language, $bookListed) }}" class="hover:text-blue-700 hover:underline">{{ $t->name($language) }}</a>@if (! $loop->last)، @endif
+                            @endforeach
+                        </span>
+                    @endif
+                </p>
+            @elseif ($info?->author)
                 <p class="mt-4 text-lg text-stone-600">
                     <i class="fas fa-feather-alt me-2 text-stone-400"></i>{{ $info->author }}
                 </p>

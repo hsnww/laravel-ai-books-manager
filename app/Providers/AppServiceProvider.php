@@ -67,6 +67,17 @@ class AppServiceProvider extends ServiceProvider
             PageCache::bumpListing();
         });
         Book::deleted(fn () => PageCache::bumpListing());
+        // نُشر محتوى كتاب بلغة جديدة: تُكمَل صفحات مؤلفيه بتلك اللغة (فحص رخيص في الكاش، ولا يوقف المعالجة أبدًا)
+        foreach ([\App\Models\SummarizedText::class, \App\Models\FormattingImprovedText::class] as $model) {
+            $model::created(function ($row) {
+                try {
+                    \App\Jobs\AuthorLanguagesJob::queueForBook((int) $row->book_id, $row->target_language);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Author languages check failed: ' . $e->getMessage());
+                }
+            });
+        }
+
         // إعدادات الموقع والتصنيفات والسلاسل تظهر في كل مكان
         foreach ([\App\Models\SiteSetting::class, \App\Models\Category::class, \App\Models\BookSeries::class] as $model) {
             $model::saved(fn () => PageCache::bumpAll());

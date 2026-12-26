@@ -89,6 +89,22 @@ class BookResource extends Resource
                     ->multiple()
                     ->preload(),
 
+                // المؤلفون والمترجمون من جدول المؤلفين (اسم المؤلف في معلومات الكتاب يبقى نصًا للعرض)
+                Forms\Components\Select::make('authors')
+                    ->label(__('Authors'))
+                    ->relationship('authors', 'slug')
+                    ->getOptionLabelFromRecordUsing(fn (\App\Models\Author $record) => $record->name('Arabic') . ($record->lifespan() ? ' (' . $record->lifespan() . ')' : ''))
+                    ->searchable(['slug', 'names'])
+                    ->multiple()
+                    ->helperText(__('Linked authors get an author page listing their books. Add new authors from the Authors page.')),
+
+                Forms\Components\Select::make('translators')
+                    ->label(__('Translators'))
+                    ->relationship('translators', 'slug')
+                    ->getOptionLabelFromRecordUsing(fn (\App\Models\Author $record) => $record->name('Arabic'))
+                    ->searchable(['slug', 'names'])
+                    ->multiple(),
+
                 Forms\Components\Toggle::make('is_published')
                     ->label(__('Visible to visitors'))
                     ->helperText(__('Hidden books do not appear in the library, the home page or the sitemap, and their pages are not found for visitors. Managers still see them.'))
@@ -126,7 +142,7 @@ class BookResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['bookInfos', 'categories', 'series', 'categorySuggestion']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['bookInfos', 'categories', 'series', 'categorySuggestion', 'people', 'authorSuggestion']))
             // الأحدث أولًا (كان بلا فرز فتظهر الكتب الجديدة في آخر صفحة)
             ->defaultSort('created_at', 'desc')
             ->columns([
@@ -202,6 +218,25 @@ class BookResource extends Resource
                     ->icon('heroicon-o-sparkles')
                     ->toggleable(),
 
+                Tables\Columns\TextColumn::make('people_list')
+                    ->label(__('Authors'))
+                    ->getStateUsing(fn (Book $record) => $record->people
+                        ->map(fn ($a) => $a->name('Arabic') . ($a->pivot->role === 'translator' ? ' · ' . __('translator') : ''))->all())
+                    ->badge()
+                    ->color('gray')
+                    ->url(fn (Book $record) => ($a = $record->people->first()) ? AuthorResource::getUrl('edit', ['record' => $a]) : null)
+                    ->toggleable(),
+
+                Tables\Columns\TextColumn::make('author_suggestion')
+                    ->label(__('Suggested authors'))
+                    ->getStateUsing(fn (Book $record) => $record->authorSuggestion
+                        ? ($record->authorSuggestion->labels() ?: [__('No author found')])
+                        : null)
+                    ->badge()
+                    ->color(fn ($state) => str_contains((string) $state, '(' . __('new') . ')') ? 'warning' : 'info')
+                    ->icon('heroicon-o-sparkles')
+                    ->toggleable(),
+
                 // إظهار/إخفاء للزوار بنقرة واحدة
                 Tables\Columns\ToggleColumn::make('is_published')
                     ->label(__('Visible to visitors'))
@@ -270,6 +305,16 @@ class BookResource extends Resource
                     ->label(__('Without a category'))
                     ->toggle()
                     ->query(fn (Builder $query) => $query->whereDoesntHave('categories')),
+
+                Tables\Filters\Filter::make('no_author')
+                    ->label(__('Without a linked author'))
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->whereDoesntHave('people')),
+
+                Tables\Filters\Filter::make('has_author_suggestion')
+                    ->label(__('Has an author suggestion'))
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->whereHas('authorSuggestion')),
 
                 // كتب لها اقتراح من الذكاء الاصطناعي ينتظر المراجعة
                 Tables\Filters\Filter::make('has_suggestion')
@@ -456,6 +501,69 @@ class BookResource extends Resource
                         })
                         ->deselectRecordsAfterCompletion(),
                 ])->label(__('AI categories'))->icon('heroicon-o-sparkles'),
+                // المؤلفون: تحديدهم بالذكاء الاصطناعي وWikidata، ثم مراجعتهم قبل الحفظ
+                Tables\Actions\BulkActionGroup::make([
+                    Tables\Actions\BulkAction::make('identifyAuthors')
+                        ->label(__('Identify authors with AI'))
+                        ->icon('heroicon-o-sparkles')
+                        ->modalWidth('lg')
+                        ->modalDescription(__('The AI recognizes the author and translator from the name forms in the book details, and Wikidata adds their dates, nationality and language. Nothing is saved until you approve.'))
+                        ->form([
+                            AuthorResource::providerSelect(),
+                            Forms\Components\Toggle::make('only_unlinked')
+                                ->label(__('Skip books that already have a linked author'))
+                                ->default(true),
+                        ])
+                        ->action(function ($records, array $data) {
+                            $ids = $data['only_unlinked']
+                                ? $records->filter(fn (Book $b) => $b->people->isEmpty())->modelKeys()
+                                : $records->modelKeys();
+                            if (! $ids) {
+                                \Filament\Notifications\Notification::make()->warning()->title(__('All the selected books already have a linked author.'))->send();
+
+                                return;
+                            }
+                            \App\Jobs\IdentifyBookAuthorsJob::dispatchFor($ids, $data['provider']);
+                            \Filament\Notifications\Notification::make()->success()
+                                ->title(__('Author identification requested for :n books.', ['n' => count($ids)]))
+                                ->body(__('The results appear in the «Suggested authors» column. With the local model this can take longer; use the «Has an author suggestion» filter to review them.'))
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    Tables\Actions\BulkAction::make('approveAuthors')
+                        ->label(__('Approve author suggestions'))
+                        ->icon('heroicon-o-check-circle')
+                        ->color('success')
+                        ->modalWidth('lg')
+                        ->modalDescription(__('«existing» links the book to an author already registered; «new» creates the author. Their biography and languages are then written in the background.'))
+                        ->form([
+                            Forms\Components\Radio::make('mode')
+                                ->label(__('How to save'))
+                                ->options(['add' => __('Add to the linked authors'), 'replace' => __('Replace the linked authors')])
+                                ->default('add')
+                                ->required(),
+                            AuthorResource::providerSelect()->label(__('AI model for the biography and languages')),
+                        ])
+                        ->action(function ($records, array $data) {
+                            [$books, $created, $authorIds] = app(\App\Services\Authors\AuthorService::class)->approve($records->modelKeys(), $data['mode'] === 'replace');
+                            foreach ($authorIds as $id) {
+                                \App\Jobs\AuthorLanguagesJob::dispatch($id, $data['provider']);
+                            }
+                            \Filament\Notifications\Notification::make()->success()
+                                ->title(__('Approved the authors of :n books (:new new authors).', ['n' => $books, 'new' => $created]))->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    Tables\Actions\BulkAction::make('discardAuthors')
+                        ->label(__('Discard author suggestions'))
+                        ->icon('heroicon-o-x-circle')
+                        ->color('gray')
+                        ->requiresConfirmation()
+                        ->action(function ($records) {
+                            $n = \App\Models\AuthorSuggestion::whereIn('book_id', $records->modelKeys())->delete();
+                            \Filament\Notifications\Notification::make()->success()->title(__('Discarded the suggestions of :n books.', ['n' => $n]))->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                ])->label(__('Authors'))->icon('heroicon-o-user-group'),
             ])
             ->paginationPageOptions([10, 25, 50, 100, 200])
             ->defaultPaginationPageOption(10);

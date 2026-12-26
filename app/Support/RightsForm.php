@@ -57,6 +57,22 @@ class RightsForm
                 ->minValue(-3000)
                 ->maxValue((int) date('Y'))
                 ->live(debounce: 500)
+                // المؤلفون والمترجمون المربوطون معروفة وفاتهم كلهم: زر يملأ آخرها (لا يتغير شيء تلقائيًا)
+                ->suffixAction(function ($record) {
+                    if (! $record instanceof Book) {
+                        return null;
+                    }
+                    $deaths = $record->people()->pluck('death_year');
+                    if ($deaths->isEmpty() || $deaths->contains(null)) {
+                        return null;
+                    }
+                    $year = (int) $deaths->max();
+
+                    return Forms\Components\Actions\Action::make('deathFromAuthors')
+                        ->icon('heroicon-o-user')
+                        ->tooltip(__('Use the death year of the linked authors: :year', ['year' => $year]))
+                        ->action(fn (Forms\Set $set) => $set('rights_death_year', $year));
+                })
                 ->hint(function (Get $get) use ($until) {
                     $year = $until($get);
                     if ($year === null) {

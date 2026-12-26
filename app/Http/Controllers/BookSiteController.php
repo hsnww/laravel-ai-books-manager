@@ -69,7 +69,14 @@ class BookSiteController extends Controller
                 '@type' => 'Book',
                 'name' => $title,
                 'alternativeHeadline' => $info?->subtitle ?: null,
-                'author' => $info?->author ? ['@type' => 'Person', 'name' => $info->author] : null,
+                // المؤلفون المربوطون: بروابط صفحاتهم وWikidata (يربط Google الكتاب بالشخص)، وإلا النص
+                'author' => ($linked = $book->people->where('pivot.role', 'author'))->isNotEmpty()
+                    ? $linked->map(fn ($a) => array_filter(['@type' => 'Person', 'name' => $a->name($language),
+                        'url' => $a->linkFrom($language, $book->isListed()), 'sameAs' => $a->wikidataUrl()]))->values()->all()
+                    : ($info?->author ? ['@type' => 'Person', 'name' => $info->author] : null),
+                'translator' => ($tr = $book->people->where('pivot.role', 'translator'))->isNotEmpty()
+                    ? $tr->map(fn ($a) => ['@type' => 'Person', 'name' => $a->name($language), 'url' => $a->linkFrom($language, $book->isListed())])->values()->all()
+                    : null,
                 'inLanguage' => $this->site->code($language),
                 'description' => $this->seo->describe($info?->book_summary),
                 'url' => $url,

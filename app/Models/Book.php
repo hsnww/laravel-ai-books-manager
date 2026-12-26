@@ -226,6 +226,31 @@ class Book extends Model
         return $this->belongsToMany(Category::class, 'book_category')->orderBy('sort');
     }
 
+    /** كل المرتبطين بالكتاب (مؤلفون ومترجمون) بترتيبهم */
+    public function people(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Author::class, 'book_author')->withPivot('role', 'position')->orderBy('book_author.position');
+    }
+
+    /** المؤلفون (الدور author)؛ الإضافة عبر هذه العلاقة تضع الدور تلقائيًا */
+    public function authors(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Author::class, 'book_author')->withPivotValue('role', 'author')
+            ->withPivot('position')->orderBy('book_author.position');
+    }
+
+    public function translators(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Author::class, 'book_author')->withPivotValue('role', 'translator')
+            ->withPivot('position')->orderBy('book_author.position');
+    }
+
+    /** مؤلفون اقترحهم الذكاء الاصطناعي ولم يُراجَعوا بعد */
+    public function authorSuggestion(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(AuthorSuggestion::class);
+    }
+
     /** تصنيفات اقترحها الذكاء الاصطناعي ولم تُراجَع بعد */
     public function categorySuggestion(): \Illuminate\Database\Eloquent\Relations\HasOne
     {

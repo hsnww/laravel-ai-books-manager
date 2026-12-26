@@ -1,0 +1,16 @@
+<?php
+
+namespace App\Filament\Resources\AuthorResource\Pages;
+
+use App\Filament\Resources\AuthorResource;
+use Filament\Resources\Pages\CreateRecord;
+
+class CreateAuthor extends CreateRecord
+{
+    protected static string $resource = AuthorResource::class;
+
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        return EditAuthor::clean($data);
+    }
+}

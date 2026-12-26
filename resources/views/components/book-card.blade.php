@@ -90,7 +90,14 @@
             @if ($info?->subtitle)
                 <p class="mt-1 text-xs text-stone-500 dark:text-gray-400 leading-snug line-clamp-2">{{ $info->subtitle }}</p>
             @endif
-            @if ($info?->author)
+            @php
+                // المؤلفون المربوطون: أسماؤهم بلغة البطاقة مع روابط صفحاتهم (فوق رابط البطاقة الممتد)
+                $cardAuthors = $book->relationLoaded('people') ? $book->people->where('pivot.role', 'author') : collect();
+                $cardLanguage = $info?->language ?: 'English';
+            @endphp
+            @if ($cardAuthors->isNotEmpty())
+                <p class="relative z-10 mt-1.5 text-xs text-stone-500 dark:text-gray-400"><i class="fas fa-feather-alt me-1.5 opacity-60"></i>@foreach ($cardAuthors as $a)<a href="{{ $a->linkFrom($cardLanguage, false) }}" class="hover:text-blue-700 hover:underline">{{ $a->name($cardLanguage) }}</a>@if (! $loop->last)<span>، </span>@endif @endforeach</p>
+            @elseif ($info?->author)
                 <p class="mt-1.5 text-xs text-stone-500 dark:text-gray-400"><i class="fas fa-feather-alt me-1.5 opacity-60"></i>{{ $info->author }}</p>
             @endif
             @if (($card->categories ?? collect())->isNotEmpty())

@@ -580,6 +580,8 @@ class BookSiteService
 
         // التصنيفات، وما ثبّته المستخدم الحالي من هذه الكتب
         $books->each(fn (Book $b) => $b->relationLoaded('categories') || $b->load('categories'));
+        // المؤلفون المربوطون (روابط صفحاتهم في البطاقة) باستعلام واحد
+        \Illuminate\Database\Eloquent\Collection::make($books->all())->loadMissing('people');
         $pinnedIds = auth()->id()
             ? DB::table('book_pins')->where('user_id', auth()->id())->whereIn('book_id', $ids)->pluck('book_id')->flip()
             : collect();

@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  */
 class CachePublicPage
 {
-    private const LISTING_ROUTES = ['home', 'books.index', 'privacy', 'terms'];
+    private const LISTING_ROUTES = ['home', 'books.index', 'privacy', 'terms', 'authors.show'];
 
     /** معاملات الرابط التي تغيّر الصفحة؛ رابط فيه غيرها (utm وغيره) لا يُخزن حتى لا تتضخم النسخ */
     private const QUERY = ['page', 'category', 'lang'];
@@ -102,7 +102,8 @@ class CachePublicPage
 
         // لغة الواجهة: في القوائم من الجلسة أو المتصفح، وفي موقع الكتاب يحددها المتحكم من لغة المحتوى
         $key = implode('|', [
-            $request->path(), http_build_query($query), $isBook ? '' : App::getLocale(),
+            // صفحة المؤلف كموقع الكتاب: لغة الواجهة يحددها المتحكم من لغة الرابط
+            $request->path(), http_build_query($query), $isBook || $name === 'authors.show' ? '' : App::getLocale(),
             PageCache::version('all'), $scope, PageCache::version($scope),
         ]);
 

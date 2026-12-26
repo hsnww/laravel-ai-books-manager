@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
 Route::get('/books', [App\Http\Controllers\HomeController::class, 'books'])->name('books.index');
+// صفحة المؤلف بكل لغة نُشر بها أحد كتبه؛ الرابط بلا لغة يُحوَّل إلى لغة الواجهة
+Route::get('/authors/{author}', [App\Http\Controllers\AuthorController::class, 'redirect'])->where('author', '[a-z0-9-]+')->name('authors.redirect');
+Route::get('/authors/{author}/{lang}', [App\Http\Controllers\AuthorController::class, 'show'])->where(['author' => '[a-z0-9-]+', 'lang' => '[a-z]+'])->name('authors.show');
 // البحث في محتوى الكتب (الحدود والحماية داخل المتحكم)
 Route::get('/search', [App\Http\Controllers\SearchController::class, 'index'])->name('search');
 

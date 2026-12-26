@@ -339,6 +339,19 @@ class SitemapController extends Controller
             }
         }
 
+        // صفحات المؤلفين بلغاتها المكتملة فقط (لغة بلا نبذة لا تُفهرس)، لمن له كتاب ظاهر
+        foreach (\App\Models\Author::whereHas('books', fn ($q) => $q->listed())->lazyById(100) as $author) {
+            $this->site->forgetMemo();
+            $versions = [];
+            foreach ($author->pageLanguages()->filter(fn ($l) => $author->isCompleteIn($l)) as $language) {
+                $versions[$this->site->code($language)] = ['loc' => $author->url($language), 'lastmod' => $author->updated_at?->toAtomString(), 'images' => []];
+            }
+            if ($versions) {
+                $own = $author->language ? $this->site->code($author->language) : null;
+                $groups[] = ['versions' => $versions, 'default' => isset($versions[$own]) ? $own : (isset($versions['en']) ? 'en' : array_key_first($versions))];
+            }
+        }
+
         return $groups;
     }
 }
