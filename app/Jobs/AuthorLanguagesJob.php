@@ -119,6 +119,8 @@ class AuthorLanguagesJob implements ShouldQueue
         $author->names = array_filter($names);
         $author->nationality = array_filter($nationalities) ?: null;
         $author->save();
+        // اكتمل اسمه الإنجليزي الآن: رابطه المأخوذ من حروف اسم آخر يصير من اسمه الإنجليزي
+        $author->refreshSlugFromEnglish();
         Cache::forget("author-languages:queued:{$author->id}");
 
         Log::info("Author {$author->id} languages completed: " . $languages->filter(fn ($l) => $author->isCompleteIn($l))->implode(', ') . " ({$provider})");

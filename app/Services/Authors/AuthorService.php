@@ -111,7 +111,12 @@ class AuthorService
                 $target->{$field} ??= $duplicate->{$field};
             }
             $qid = $duplicate->wikidata_qid;
+            $oldSlugs = DB::table('author_slug_redirects')->where('author_id', $duplicate->id)->pluck('slug')->push($duplicate->slug);
             $duplicate->delete();
+            // روابط المكرر (الحالي والقديمة) تُحوَّل إلى المؤلف الباقي
+            foreach ($oldSlugs as $slug) {
+                Author::rememberSlug($slug, $target->id);
+            }
             $target->wikidata_qid ??= $qid;
             $target->save();
         });

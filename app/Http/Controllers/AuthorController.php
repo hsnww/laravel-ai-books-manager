@@ -89,7 +89,8 @@ class AuthorController extends Controller
     /** /authors/{slug}: إلى لغة الواجهة إن كانت من لغات صفحته، وإلا العربية */
     public function redirect(string $author)
     {
-        $author = Author::where('slug', $author)->firstOrFail();
+        [$author] = Author::findBySlug($author);
+        abort_if($author === null, 404);
         $preferred = $this->site->normalizeLanguage(App::getLocale());
         $languages = $author->pageLanguages();
 
@@ -98,7 +99,14 @@ class AuthorController extends Controller
 
     public function show(\Illuminate\Http\Request $request, string $author, string $lang)
     {
-        $author = Author::where('slug', $author)->firstOrFail();
+        [$author, $moved] = Author::findBySlug($author);
+        abort_if($author === null, 404);
+        if ($moved) {
+            // رابط قديم: إلى رابطه الحالي باللغة نفسها (أو صفحته الافتراضية إن لم تعد له هذه اللغة)
+            $target = $author->pageLanguages()->first(fn ($l) => $this->site->slug($l) === Str::lower($lang));
+
+            return redirect()->to($target ? $author->url($target) : route('authors.redirect', $author->slug), 301);
+        }
         $languages = $author->pageLanguages();
 
         // مبدّل لغة الواجهة في الرأس يضيف ?lang=ar|en: لغة هذه الصفحة من رابطها، فيُحوَّل إلى صفحته
