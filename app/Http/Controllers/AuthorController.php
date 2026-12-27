@@ -96,10 +96,18 @@ class AuthorController extends Controller
         return redirect()->to($author->url($languages->contains($preferred) ? $preferred : 'Arabic'));
     }
 
-    public function show(string $author, string $lang)
+    public function show(\Illuminate\Http\Request $request, string $author, string $lang)
     {
         $author = Author::where('slug', $author)->firstOrFail();
         $languages = $author->pageLanguages();
+
+        // مبدّل لغة الواجهة في الرأس يضيف ?lang=ar|en: لغة هذه الصفحة من رابطها، فيُحوَّل إلى صفحته
+        // بتلك اللغة (العربية والإنجليزية موجودتان لكل مؤلف). SetLocale حفظ الاختيار في الجلسة
+        if (is_string($request->query('lang'))) {
+            $wanted = $this->site->normalizeLanguage($request->query('lang'));
+
+            return redirect()->to($languages->contains($wanted) ? $author->url($wanted) : url()->current());
+        }
         $language = $languages->first(fn ($l) => $this->site->slug($l) === Str::lower($lang));
         abort_if($language === null, 404);
         App::setLocale($this->site->interfaceLocale($language));

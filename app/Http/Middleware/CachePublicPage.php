@@ -79,6 +79,11 @@ class CachePublicPage
             return null;
         }
 
+        // صفحة المؤلف مع ?lang تُحوَّل إلى لغة الرابط: لا تُخزن ولا تُقدَّم نسخة مخزنة قديمة منها
+        if ($name === 'authors.show' && $request->has('lang')) {
+            return null;
+        }
+
         if (! $this->plainVisitor($request, $isBook)) {
             return null;
         }

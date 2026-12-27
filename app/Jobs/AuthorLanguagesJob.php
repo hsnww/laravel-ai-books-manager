@@ -91,7 +91,9 @@ class AuthorLanguagesJob implements ShouldQueue
 
         $names = (array) $author->names;
         $nationalities = (array) $author->nationality;
-        $missing = $languages->reject(fn ($l) => $l === 'English')->filter(fn ($l) => trim((string) ($bio[$l] ?? '')) === ''
+        // الإنجليزية مصدر الترجمة لكن قد ينقصها الاسم (مؤلف بلا تسمية إنجليزية في Wikidata):
+        // تدخل في الطلب حينها، والنبذة الموجودة لا تُستبدل
+        $missing = $languages->filter(fn ($l) => trim((string) ($bio[$l] ?? '')) === ''
             || trim((string) ($names[$l] ?? '')) === '' || trim((string) ($nationalities[$l] ?? '')) === '')->values();
 
         if ($missing->isNotEmpty()) {
@@ -181,7 +183,8 @@ class AuthorLanguagesJob implements ShouldQueue
     private function translatePrompt(Author $author, array $languages, BookSiteService $site): string
     {
         $list = implode(', ', $languages);
-        $name = $author->name('English');
+        // بلا اسم إنجليزي: لا يُعرض الاسم العربي على أنه إنجليزي، فيُطلب الاسم الإنجليزي ضمن اللغات
+        $name = trim((string) ($author->names['English'] ?? '')) ?: '(unknown: give it under "English")';
         $arabicName = $author->names['Arabic'] ?? '';
         $nationality = $author->nationalityIn('English') ?? '';
         $bio = (string) ($author->bio['English'] ?? '');
