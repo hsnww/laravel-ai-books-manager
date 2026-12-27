@@ -217,6 +217,7 @@ class SitemapController extends Controller
         $blocked = [
             'MJ12bot', 'SemrushBot', 'AhrefsBot', 'DotBot',
             'GPTBot', 'meta-externalagent', 'Bytespider', 'CCBot',
+            'MirendilBot', 'Reflectionbot',
         ];
 
         $lines = app()->isProduction()

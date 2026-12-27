@@ -17,6 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // آمن هنا لأن منفذ الحاوية مربوط بـ 127.0.0.1 فلا يصلها أحد إلا عبر Nginx نفسه.
         $middleware->trustProxies(at: '*');
 
+        // أول الجميع: زمن التنفيذ في سجل الوصول يشمل كل ما بعده
+        $middleware->prepend(\App\Http\Middleware\RecordAppTime::class);
+
         // زواحف مسيئة تُرفض بـ 403 قبل الجلسة والمسارات. append لا prepend: يجب أن يعمل بعد
         // TrustProxies وإلا كان العنوان عنوان بوابة Docker لا الزائر
         $middleware->append(\App\Http\Middleware\BlockAbusiveClients::class);

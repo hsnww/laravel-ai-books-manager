@@ -57,6 +57,10 @@ RUN python3 -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
 
+# سجل الوصول مع مدة كل طلب (rt/urt/app/cache)
+COPY docker/nginx/log-format.conf /etc/nginx/conf.d/00-nibras-log-format.conf
+COPY docker/nginx/access-log.conf /etc/nginx/server-opts.d/zz-nibras-access-log.conf
+
 WORKDIR /var/www/html
 
 # اعتماديات Composer أولًا للاستفادة من cache الطبقات
