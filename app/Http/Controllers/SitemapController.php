@@ -83,7 +83,7 @@ class SitemapController extends Controller
             $versions = $group['versions'];
             $many = count($versions) > 1;
             foreach ($versions as $code => $page) {
-                $name = $code === '' ? 'pages' : $code;
+                $name = $group['part'] ?? ($code === '' ? 'pages' : $code);
                 $parts[$name][] = [
                     'page' => $page,
                     // روابط النسخ اللغوية للصفحة نفسها (كل الخرائط)، و x-default بلغة الكتاب الأصلية
@@ -245,13 +245,19 @@ class SitemapController extends Controller
     /**
      * صفحات مجمّعة: كل مجموعة = صفحة واحدة بنسخها اللغوية (للربط بينها بـ hreflang).
      *
-     * @return array<int, array{versions: array<string, array{loc: string, lastmod: ?string, images: array}>, default: ?string}>
+     * @return array<int, array{part?: string, versions: array<string, array{loc: string, lastmod: ?string, images: array}>, default: ?string}>
      */
     private function groups(): array
     {
         $static = fn (string $loc, array $images = []) => ['versions' => ['' => ['loc' => $loc, 'lastmod' => null, 'images' => $images]], 'default' => null];
         $groups = [
-            $static(route('home')),
+            // للرئيسية نسختان (عربية وإنجليزية)، كلتاهما في خريطة الصفحات العامة
+            [
+                'part' => 'pages',
+                'versions' => array_map(fn ($code) => ['loc' => \App\Support\Site::homeUrl($code), 'lastmod' => null, 'images' => []],
+                    array_combine($locales = array_keys(\App\Support\Site::LOCALES), $locales)),
+                'default' => 'ar',
+            ],
             $static(route('privacy')),
             $static(route('terms')),
             $static(route('authors.index')),

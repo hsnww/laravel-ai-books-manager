@@ -97,6 +97,15 @@ class Site
         return preg_match('/^G-[A-Z0-9]{4,20}$/', $id) ? $id : null;
     }
 
+    /**
+     * رابط الصفحة الرئيسية بلغة معيّنة، لوسوم canonical وhreflang وخريطة الموقع.
+     * "/" هي النسخة العربية (ما يراه الزاحف بلا تفضيل لغة، والمفهرسة أصلًا)، وللإنجليزية رابطها.
+     */
+    public static function homeUrl(string $locale): string
+    {
+        return route('home') . ($locale === 'ar' ? '' : "/?lang={$locale}");
+    }
+
     private static function pick(string $field, ?string $locale): string
     {
         $locale = strtolower(substr($locale ?? App::getLocale(), 0, 2));

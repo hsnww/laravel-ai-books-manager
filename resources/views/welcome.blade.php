@@ -5,20 +5,33 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    @php
-        // العنوان كان اسم الموقع وحده (14 حرفًا) والوصف قصيرًا: يضاف الشعار وأرقام المكتبة
-        $metaTitle = trim(\App\Support\Site::name() . (\App\Support\Site::tagline() !== '' ? ' — ' . \App\Support\Site::tagline() : ''));
-        $metaDescription = trim(\App\Support\Site::description() . ' ' . __(':books books in :languages languages, with :summaries summaries.', [
-            'books' => number_format($totals['books']), 'languages' => $totals['languages'], 'summaries' => number_format($totals['summaries']),
-        ]));
-    @endphp
-    <title>{{ $metaTitle }}</title>
-    <meta name="description" content="{{ $metaDescription }}">
-    {{-- الرابط القانوني: / و /index.php و ?lang=... صفحة واحدة عند Google --}}
-    <link rel="canonical" href="{{ route('home') }}">
+    <title>{{ $seo->title }}</title>
+    <meta name="description" content="{{ $seo->description }}">
+    {{-- الرابط القانوني حسب اللغة المعروضة: "/" للعربية و"/?lang=en" للإنجليزية (Site::homeUrl) --}}
+    <link rel="canonical" href="{{ $seo->canonical }}">
+    @foreach ($seo->alternates as $code => $href)
+        <link rel="alternate" hreflang="{{ $code }}" href="{{ $href }}">
+    @endforeach
+    <link rel="alternate" hreflang="x-default" href="{{ $seo->xDefault }}">
     <meta property="og:site_name" content="{{ \App\Support\Site::name() }}">
-    <meta property="og:title" content="{{ $metaTitle }}">
-    <meta property="og:description" content="{{ $metaDescription }}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ $seo->title }}">
+    <meta property="og:description" content="{{ $seo->description }}">
+    <meta property="og:url" content="{{ $seo->canonical }}">
+    <meta property="og:locale" content="{{ $seo->locale }}">
+    <meta property="og:image" content="{{ $seo->image }}">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="{{ $seo->title }}">
+    <meta name="twitter:card" content="summary_large_image">
+    @if ($xHandle = \App\Support\Site::xHandle())
+        <meta name="twitter:site" content="{{ $xHandle }}">
+    @endif
+    <meta name="twitter:title" content="{{ $seo->title }}">
+    <meta name="twitter:description" content="{{ $seo->description }}">
+    <meta name="twitter:image" content="{{ $seo->image }}">
+    <script type="application/ld+json">{!! json_encode($seo->schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
 
         <!-- Fonts -->
         @include('partials.fonts')
@@ -44,9 +57,9 @@
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <!-- Hero Section -->
         <div class="text-center mb-12">
-            <h2 class="text-4xl font-bold text-gray-900 dark:text-white mb-4">
+            <h1 class="text-4xl font-bold text-gray-900 dark:text-white mb-4">
                 {{ __('Welcome to :site', ['site' => \App\Support\Site::name()]) }}
-            </h2>
+            </h1>
             <p class="text-xl text-gray-600 dark:text-gray-300 max-w-3xl mx-auto">
                 {{ \App\Support\Site::description() }}
             </p>
@@ -57,7 +70,7 @@
             <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
                 <div class="text-center">
                     <i class="fas fa-lightbulb text-amber-500 text-3xl mb-4"></i>
-                    <h3 class="text-xl font-semibold mb-2">{{ __('Summaries and key ideas') }}</h3>
+                    <h2 class="text-xl font-semibold mb-2">{{ __('Summaries and key ideas') }}</h2>
                     <p class="text-gray-600 dark:text-gray-300">
                         {{ __('The essence of each book and its chapters, in minutes.') }}
                     </p>
@@ -67,7 +80,7 @@
             <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
                 <div class="text-center">
                     <i class="fas fa-language text-blue-500 text-3xl mb-4"></i>
-                    <h3 class="text-xl font-semibold mb-2">{{ __('In many languages') }}</h3>
+                    <h2 class="text-xl font-semibold mb-2">{{ __('In many languages') }}</h2>
                     <p class="text-gray-600 dark:text-gray-300">
                         {{ __('The same book in Arabic, English and other languages.') }}
                     </p>
@@ -77,7 +90,7 @@
             <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
                 <div class="text-center">
                     <i class="fas fa-book-open text-green-600 text-3xl mb-4"></i>
-                    <h3 class="text-xl font-semibold mb-2">{{ __('Full text of available books') }}</h3>
+                    <h2 class="text-xl font-semibold mb-2">{{ __('Full text of available books') }}</h2>
                     <p class="text-gray-600 dark:text-gray-300">
                         {{ __('Public-domain books can be read in full on the site.') }}
                     </p>
@@ -88,9 +101,9 @@
         {{-- كتب مختارة ثبّتها المدير لكل الزوار: شبكة دائمًا --}}
         @if ($featured->isNotEmpty())
             <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 mb-8">
-                <h3 class="text-2xl font-bold text-gray-900 dark:text-white mb-4">
+                <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-4">
                     <i class="fas fa-star text-amber-500 me-2"></i>{{ __('Featured books') }}
-                </h3>
+                </h2>
                 <x-books-grid default="grid" key="featured" :toggle="false">
                     @foreach ($featured as $card)
                         <x-book-card :card="$card" />
@@ -102,9 +115,9 @@
         {{-- كتبي المثبتة: وصول سريع للكتب التي يعمل عليها المستخدم كثيرًا --}}
         @if ($pinned->isNotEmpty())
             <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 mb-8">
-                <h3 class="text-2xl font-bold text-gray-900 dark:text-white mb-1">
+                <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-1">
                     <i class="fas fa-thumbtack text-blue-600 me-2"></i>{{ __('Pinned books') }}
-                </h3>
+                </h2>
                 <x-books-grid default="list" key="pinned">
                     @foreach ($pinned as $card)
                         <x-book-card :card="$card" />
@@ -116,10 +129,10 @@
         <!-- Books Section -->
         <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-                <h3 class="text-2xl font-bold text-gray-900 dark:text-white">
+                <h2 class="text-2xl font-bold text-gray-900 dark:text-white">
                     <i class="fas fa-books me-2"></i>
                     {{ __('Latest Books') }}
-                </h3>
+                </h2>
                 <div class="flex flex-wrap gap-2">
                     <a href="{{ route('books.index') }}" 
                        class="inline-flex items-center px-4 py-2 bg-green-700 hover:bg-green-800 text-white rounded-lg transition duration-200">
@@ -167,7 +180,7 @@
             ] as [$icon, $color, $value, $label])
                 <div class="bg-white dark:bg-gray-800 p-4 sm:p-6 rounded-lg shadow-md text-center">
                     <i class="fas {{ $icon }} {{ $color }} text-2xl mb-2"></i>
-                    <h4 class="text-2xl font-bold text-gray-900 dark:text-white tabular-nums">{{ number_format($value) }}</h4>
+                    <p class="text-2xl font-bold text-gray-900 dark:text-white tabular-nums">{{ number_format($value) }}</p>
                     <p class="text-gray-600 dark:text-gray-300">{{ $label }}</p>
                 </div>
             @endforeach

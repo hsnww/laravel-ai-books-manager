@@ -8,6 +8,7 @@ use App\Services\BookInfoService;
 use App\Services\BookSiteService;
 use Illuminate\Support\Facades\App;
 use App\Helpers\LanguageHelper;
+use App\Support\Site;
 use Illuminate\Http\Request;
 
 class HomeController extends Controller
@@ -59,7 +60,60 @@ class HomeController extends Controller
 
         $featured = $this->featured();
 
-        return view('welcome', compact('books', 'cards', 'totals', 'pinned', 'featured'));
+        $seo = $this->homeSeo($totals);
+
+        return view('welcome', compact('books', 'cards', 'totals', 'pinned', 'featured', 'seo'));
+    }
+
+    /** وسوم الصفحة الرئيسية بلغة الواجهة: لكل لغة رابطها القانوني، وبينهما hreflang */
+    private function homeSeo(array $totals): object
+    {
+        $locale = App::getLocale();
+        $home = route('home');
+        $canonical = Site::homeUrl($locale);
+        $name = Site::name();
+
+        // العنوان كان اسم الموقع وحده (14 حرفًا) والوصف قصيرًا: يضاف الشعار وأرقام المكتبة
+        $title = trim($name . (Site::tagline() !== '' ? ' — ' . Site::tagline() : ''));
+        $description = trim(Site::description() . ' ' . __(':books books in :languages languages, with :summaries summaries.', [
+            'books' => number_format($totals['books']), 'languages' => $totals['languages'], 'summaries' => number_format($totals['summaries']),
+        ]));
+
+        return (object) [
+            'title' => $title,
+            'description' => $description,
+            'canonical' => $canonical,
+            'locale' => $locale === 'ar' ? 'ar_AR' : 'en_US',
+            'alternates' => collect(Site::LOCALES)->map(fn ($label, $code) => Site::homeUrl($code))->all(),
+            'xDefault' => $home,
+            // يولّدها tools/build-brand-images.sh
+            'image' => asset("images/og-home-{$locale}.png"),
+            'schema' => [
+                '@context' => 'https://schema.org',
+                '@graph' => [
+                    [
+                        '@type' => 'WebSite',
+                        '@id' => "{$home}/#website",
+                        'url' => $canonical,
+                        'name' => Site::shortName(),
+                        'alternateName' => collect(array_keys(Site::LOCALES))
+                            ->flatMap(fn ($code) => explode('|', Site::name($code)))
+                            ->map(fn ($n) => trim($n))->unique()->reject(fn ($n) => $n === '' || $n === Site::shortName())->values()->all(),
+                        'description' => Site::description(),
+                        'inLanguage' => $locale,
+                        'publisher' => ['@id' => "{$home}/#organization"],
+                    ],
+                    array_filter([
+                        '@type' => 'Organization',
+                        '@id' => "{$home}/#organization",
+                        'name' => Site::shortName(),
+                        'url' => $home,
+                        'logo' => asset('images/logo-512.png'),
+                        'sameAs' => array_values(Site::social()),
+                    ]),
+                ],
+            ],
+        ];
     }
 
     /**

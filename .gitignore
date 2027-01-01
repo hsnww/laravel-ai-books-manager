@@ -23,3 +23,6 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /tools/ai-relay.json
+
+# تقارير Lighthouse (كبيرة، وتُعاد بتشغيل الفحص)
+doc/reports/

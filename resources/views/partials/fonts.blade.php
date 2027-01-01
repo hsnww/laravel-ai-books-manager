@@ -6,6 +6,7 @@
     الرسم الأول ولا يقفز النص عند وصولها. القائمة في resources/fonts/web/preload.json (يولّدها tools/build-web-fonts.py).
     ومعه حجم نص القراءة الذي اختاره القارئ (x-text-size) قبل رسم الصفحة، حتى لا يقفز النص.
 --}}
+@include('partials.icons')
 @php
     $fontList = json_decode((string) @file_get_contents(resource_path('fonts/web/preload.json')), true) ?: [];
     $fontPreload = (array) ($fontList[in_array(app()->getLocale(), ['ar', 'ur', 'fa'], true) ? 'rtl' : 'ltr'] ?? []);
