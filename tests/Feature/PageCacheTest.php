@@ -92,4 +92,67 @@ class PageCacheTest extends TestCase
         $this->withCookie('nb_device', str_repeat('a', 40))
             ->get('/books/cached/arabic/summary')->assertOk()->assertHeaderMissing('X-Page-Cache');
     }
+
+    /** @return string الصفحة كما يراها زائر، دون رمز CSRF المتغير ومعرّفات الشعار العشوائية */
+    private function visit(string $uri, string $language, string $cache): string
+    {
+        $this->flushSession();
+        $html = $this->get($uri, ['Accept-Language' => $language])->assertOk()->assertHeader('X-Page-Cache', $cache)->getContent();
+
+        // ووقت فتح النموذج المشفّر (SpamGuard)
+        return preg_replace(['/nibras[0-9a-f]{6}/', '/(name="_started" value=")[^"]*/'], ['nibras', '$1'], str_replace(csrf_token(), 'CSRF', $html));
+    }
+
+    public function test_warm_prepares_every_home_page_exactly_as_a_visitor_gets_it(): void
+    {
+        $this->book();
+        $pages = [['/', 'ar'], ['/', 'en'], ['/?lang=ar', 'ar'], ['/?lang=en', 'en']];
+        $built = array_map(fn ($p) => $this->visit($p[0], $p[1], 'MISS'), $pages);
+
+        PageCache::flush();
+        $this->artisan('page-cache:warm')->assertSuccessful();
+
+        foreach ($pages as $i => [$uri, $language]) {
+            $warmed = $this->visit($uri, $language, 'HIT');
+            $this->assertSame($built[$i], $warmed, "{$uri} [{$language}]");
+            $this->assertStringContainsString("<html lang=\"{$language}\"", $warmed);
+        }
+    }
+
+    public function test_warm_renews_old_copies_before_they_expire_and_leaves_fresh_ones(): void
+    {
+        $this->artisan('page-cache:warm')->assertSuccessful();
+        $files = glob($this->dir . '/*/*.gz');
+        $this->assertCount(4, $files);
+
+        $age = function (int $seconds) use ($files) {
+            foreach ($files as $file) {
+                touch($file, time() - $seconds);
+            }
+            clearstatcache();
+        };
+        $oldest = function () use ($files) {
+            clearstatcache();
+
+            return time() - min(array_map('filemtime', $files));
+        };
+
+        $age(600);
+        $this->artisan('page-cache:warm')->assertSuccessful();
+        $this->assertGreaterThanOrEqual(600, $oldest());
+
+        // ما زالت صالحة للزوار (أقل من 30 دقيقة) لكنها قاربت الانتهاء
+        $age(1500);
+        $this->visit('/', 'ar', 'HIT');
+        $this->artisan('page-cache:warm')->assertSuccessful();
+        $this->assertLessThan(120, $oldest());
+    }
+
+    public function test_visitors_cannot_force_a_rebuild(): void
+    {
+        $this->visit('/', 'ar', 'MISS');
+        $this->flushSession();
+        $this->get('/', ['Accept-Language' => 'ar', PageCache::MAX_AGE => '0', 'X-Page-Cache-Max-Age' => '0'])
+            ->assertHeader('X-Page-Cache', 'HIT');
+    }
 }

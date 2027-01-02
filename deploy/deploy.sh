@@ -34,6 +34,11 @@ echo "== تشغيل الموقع أولًا"
 # طوال الانتظار. فتُستبدل حاوية الموقع وحدها أولًا، ثم العمّال (والموقع يعمل).
 ssh "$HOST" "cd ~/$DIR && docker compose -f docker-compose.prod.yml up -d --no-deps app"
 
+echo "== تجهيز الصفحة الرئيسية (النشر يمسح النسخ المخزنة)"
+# بعده يجددها cron الخادم كل 5 دقائق (deploy/page-cache.cron). فشله لا يوقف النشر: تُبنى مع أول زيارة
+ssh "$HOST" 'for i in $(seq 1 30); do [ "$(docker inspect -f "{{.State.Health.Status}}" nibras-app-1)" = healthy ] && break; sleep 2; done
+    timeout 120 docker exec nibras-app-1 php artisan page-cache:warm' || echo "  لم تُجهَّز؛ تُبنى مع أول زيارة"
+
 echo "== استبدال العمّال: المحليون أولًا خلال دقيقة، ثم الباقون (قد ينتظرون حتى تنتهي مهمتهم الجارية)"
 # يعمل على الخادم منفصلًا عن جلسة SSH: انقطاع الاتصال أثناء الانتظار الطويل كان يوقف الأمر في منتصفه،
 # فتبقى حاويات العمّال "Created" دون تشغيل ويتوقف الطابور بصمت (2026-12-11). الخطوات في deploy/replace-workers.sh

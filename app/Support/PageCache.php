@@ -18,6 +18,9 @@ class PageCache
     /** مكان رمز CSRF في الصفحة المخزنة: يوضع رمز جلسة الزائر عند التقديم */
     public const TOKEN = '__PAGE_CACHE_CSRF__';
 
+    /** خاصية الطلب التي يطلب بها page-cache:warm نسخة لا يزيد عمرها على هذه الثواني */
+    public const MAX_AGE = 'page_cache_max_age';
+
     public const BOOK_TTL = 43200;   // 12 ساعة
 
     public const LISTING_TTL = 1800; // نصف ساعة: الرئيسية والمكتبة تتغيران مع كل كتاب

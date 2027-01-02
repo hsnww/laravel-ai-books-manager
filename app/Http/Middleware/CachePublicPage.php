@@ -32,6 +32,10 @@ class CachePublicPage
         }
         [$key, $ttl, $isBook] = $key;
 
+        // page-cache:warm يجدد النسخة قبل انتهائها: نسخة أقدم من هذا العمر تُبنى من جديد.
+        // خاصية داخلية في الطلب، لا يستطيع زائر إرسالها
+        $ttl = min($ttl, $request->attributes->getInt(PageCache::MAX_AGE, $ttl));
+
         if ($page = PageCache::get($key, $ttl)) {
             if ($isBook && BookChatService::canUse(null)) {
                 // ما تفعله لوحة المحادثة للزائر: بعد التسجيل يعود إلى هذه الصفحة

@@ -1,0 +1,3 @@
+# تجديد الصفحة الرئيسية المخزنة قبل انتهاء مدتها (30 دقيقة). في crontab المستخدم forge على الخادم.
+# لا يبني إلا نسخة مفقودة أو أقدم من 20 دقيقة. flock: لا يبدأ تشغيل قبل انتهاء سابقه. السجل لآخر تشغيل فقط.
+*/5 * * * * flock -n /tmp/nibras-page-cache.lock timeout 120 docker exec nibras-app-1 nice -n 10 php artisan page-cache:warm > "$HOME/nibrasbooks/page-cache-warm.log" 2>&1
