@@ -20,6 +20,11 @@ class ListUploadManagers extends ListRecords
             Actions\CreateAction::make()
                 ->label(__('Upload PDF File'))
                 ->icon('heroicon-o-plus'),
+            Actions\Action::make('shamela_import')
+                ->label(__('Import from Shamela'))
+                ->icon('heroicon-o-code-bracket-square')
+                ->color('gray')
+                ->url(\App\Filament\Pages\ShamelaImport::getUrl()),
         ];
     }
 

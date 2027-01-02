@@ -214,6 +214,15 @@ class StandardEbooksService
     /** التقسيم الآلي: كل علامة ##### بداية فصل، وعنوانه السطر الذي بعدها */
     public function split(Book $book, string $path): array
     {
+        $files = $this->writeChapters($book->book_identify, $path);
+        app(FileManagerService::class)->syncBook($book->book_identify);
+
+        return $files;
+    }
+
+    /** ملفات الفصول وحدها على القرص، دون سجلاتها في قاعدة البيانات */
+    public function writeChapters(string $identify, string $path): array
+    {
         $paragraphs = $this->import->paragraphs($path);
         $parts = [];
         foreach ($paragraphs as $i => $p) {
@@ -222,10 +231,7 @@ class StandardEbooksService
             }
         }
 
-        $files = $this->import->write($book->book_identify, $path, $parts);
-        app(FileManagerService::class)->syncBook($book->book_identify);
-
-        return $files;
+        return $this->import->write($identify, $path, $parts);
     }
 
     /** @return array{running: bool, target: int, collected: int, failed: int, total: ?int, remaining: ?int, message: ?string, updated_at: ?string} */

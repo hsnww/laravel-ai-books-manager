@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 
 /**
@@ -108,10 +109,14 @@ class PageCache
 
     private static function bump(string $scope): void
     {
-        // مخزن قاعدة البيانات لا يُنشئ المفتاح في increment: أول رفع يكتبه
-        if (Cache::increment("page-cache:v:{$scope}") === false) {
-            Cache::forever("page-cache:v:{$scope}", 1);
-        }
+        // بعد التزام المعاملة الجارية (أو فورًا إن لم توجد): الكتابة في جدول cache داخلها تقفل صفوفه حتى
+        // نهايتها، وتعارض الأقفال يلغي المعاملة كلها. ورفع الرقم قبل الالتزام يخزن الصفحة بالبيانات القديمة
+        DB::afterCommit(fn () => rescue(fn () => retry(3, function () use ($scope) {
+            // مخزن قاعدة البيانات لا يُنشئ المفتاح في increment: أول رفع يكتبه
+            if (Cache::increment("page-cache:v:{$scope}") === false) {
+                Cache::forever("page-cache:v:{$scope}", 1);
+            }
+        }, 50)));
     }
 
     private static function path(string $key): string

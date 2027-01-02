@@ -10,7 +10,8 @@ return [
         // الافتراضي max:12288 (12MB) كان يرفض ملفات الكتب الكبيرة قبل وصولها لحد التطبيق
         'rules' => ['required', 'file', 'max:' . ((int) env('PDF_UPLOAD_MAX_MB', 50) * 1024)],
         'directory' => null,
-        'middleware' => null,
+        // throttle هو الافتراضي في Livewire؛ والثاني يقصّر الأسماء العربية الطويلة (حد نظام الملفات 255 بايت)
+        'middleware' => ['throttle:60,1', \App\Http\Middleware\ShortenUploadNames::class],
         'preview_mimes' => [
             'png', 'gif', 'bmp', 'svg', 'wav', 'mp4',
             'mov', 'avi', 'wmv', 'mp3', 'm4a',
