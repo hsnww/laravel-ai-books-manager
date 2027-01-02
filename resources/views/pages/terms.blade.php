@@ -2,7 +2,7 @@
 
 @section('title', __('Terms of use'))
 @section('icon', 'fa-file-contract')
-@section('description', __('The terms for using :site, including our copyright policy and how to report an infringement.', ['site' => \App\Support\Site::name()]))
+@section('description', __('The terms for using :site: accounts, AI-prepared content, quoting our summaries, our copyright policy and how to report an infringement.', ['site' => \App\Support\Site::name()]))
 
 @php $jurisdiction = config('site.jurisdiction'); @endphp
 

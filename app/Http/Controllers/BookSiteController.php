@@ -368,10 +368,14 @@ class BookSiteController extends Controller
             : __('Key points of the book :title', ['title' => $title]);
         $url = $this->site->url($book, $language, $page);
 
+        // الواجهة بالعربية والإنجليزية فقط: في اللغات الأخرى يبدأ الوصف باسم الكتاب ومؤلفه لا بعبارة إنجليزية
+        $author = $this->site->info($book, $language)?->author;
+        $lead = in_array($language, ['Arabic', 'English'], true) ? $heading : $title . ($author ? " — {$author}" : '');
+
         $seo = $this->seo->page($book, $language, $page, '', [
             'title' => $heading,
             // بلا خلاصة للكتاب: عناوين الفصول (ملخص الفصل الأول وصفُ صفحته هو، فلا يتكرر هنا)
-            'description' => $this->seo->describe($overviewText ?: $heading . ': ' . $chapters->pluck('title')->implode($language === 'Arabic' ? '، ' : ', ')),
+            'description' => $this->seo->describe($overviewText ?: $lead . ': ' . $chapters->pluck('title')->implode($language === 'Arabic' ? '، ' : ', ')),
             'keywords' => [$heading, $title, $this->site->info($book, $language)?->author, $kind === 'summary' ? __('Summary') : __('Key points')],
             'alternates' => $this->alternates($book, fn (string $l) => $this->site->outline($book, $l)->contains($flag, true)
                 ? $this->site->url($book, $l, $page) : null),

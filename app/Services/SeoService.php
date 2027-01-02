@@ -73,7 +73,7 @@ class SeoService
         return (object) [
             'title' => $title,
             'image' => $cover?->url(),
-            'description' => Str::limit($description, self::DESCRIPTION_LENGTH),
+            'description' => $this->limit($description),
             'keywords' => $keywords,
             'canonical' => $canonical,
             'robots' => ($override?->noindex || ($page['noindex'] ?? false)) ? 'noindex, follow' : 'index, follow',
@@ -123,10 +123,51 @@ class SeoService
         return (bool) $this->override($book, $language, $type, $key)?->noindex;
     }
 
-    /** وصف من نص طويل: أول جمل كاملة حتى ~160 حرفًا */
+    /** وصف من نص طويل: أوله حتى 160 حرفًا، بلا كلمة مبتورة */
     public function describe(?string $text): string
     {
-        return $this->site->excerpt($text, self::DESCRIPTION_LENGTH);
+        // نأخذ أطول من الحاجة: ترويسة المصدر تُحذف أولًا، ثم يُقصّ الباقي
+        $plain = $this->site->excerpt($text, self::DESCRIPTION_LENGTH * 4);
+
+        return $this->limit($this->withoutSourceHeader($plain));
+    }
+
+    /**
+     * فصول الكتب الروسية المستوردة تبدأ بترويسة الموقع المصدر:
+     * "الصفحة 17 Книги автора: … Онлайн книга «…» − 🔢 Страница 📃 Cтраница 17".
+     * تُحذف من أول الوصف فقط (نص الفصل لا يُمس)، ولا يبقى الوصف فارغًا.
+     */
+    private function withoutSourceHeader(string $text): string
+    {
+        $clean = preg_replace(
+            '/^(?:الصفحة\s+\d+\s+)?Книги автора:.{1,200}?Онлайн книга\s+«[^»]*»\s*(?:[−–-]\s*)?(?:🔢\s*Страница\s*)?(?:📃\s*)?(?:[CС]траница\s+\d+\s*)?/u',
+            '',
+            $text,
+        );
+
+        return trim((string) $clean) ?: $text;
+    }
+
+    /**
+     * بعدد الحروف لا بعرضها: Str::limit يحسب الحرف الصيني أو الياباني أو الكوري حرفين،
+     * فكانت أوصاف هذه اللغات نحو 80 حرفًا ويعدّها Bing قصيرة.
+     */
+    private function limit(string $text): string
+    {
+        if (mb_strlen($text) <= self::DESCRIPTION_LENGTH) {
+            return $text;
+        }
+
+        $cut = mb_substr($text, 0, self::DESCRIPTION_LENGTH - 1);
+        // إن وقع القص داخل كلمة نرجع إلى آخر مسافة قريبة (لغات بلا مسافات: تُقص حيث هي)
+        if (mb_substr($text, self::DESCRIPTION_LENGTH - 1, 1) !== ' ') {
+            $space = mb_strrpos($cut, ' ');
+            if ($space !== false && $space >= self::DESCRIPTION_LENGTH - 40) {
+                $cut = mb_substr($cut, 0, $space);
+            }
+        }
+
+        return rtrim($cut, ' .,:;') . '…';
     }
 
     /** @param array<int, array{0: string, 1: string}> $items [الاسم، الرابط] */

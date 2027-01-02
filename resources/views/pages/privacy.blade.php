@@ -2,7 +2,7 @@
 
 @section('title', __('Privacy policy'))
 @section('icon', 'fa-user-shield')
-@section('description', __('How :site collects, uses and protects your data.', ['site' => \App\Support\Site::name()]))
+@section('description', __('How :site collects, uses and protects your data: what we store, who we share it with, how long we keep it, and how to edit or delete it.', ['site' => \App\Support\Site::name()]))
 
 @section('content')
 @if (app()->getLocale() === 'ar')
