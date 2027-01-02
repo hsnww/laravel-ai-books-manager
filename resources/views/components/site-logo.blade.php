@@ -12,6 +12,9 @@
     $nameSize = ['sm' => '0.95rem', 'md' => '1.2rem', 'lg' => '1.6rem'][$size] ?? '1.2rem';
     $id = 'nibras' . substr(md5(uniqid('', true)), 0, 6);
     $name = \App\Support\Site::name();
+    // "نبراس | Nibras": ما بعد الاسم القصير يُخفى في رأس الموقع على الجوال (app.css)
+    $short = \App\Support\Site::shortName();
+    $rest = str_starts_with($name, $short) ? substr($name, strlen($short)) : '';
     $line = $tagline ? \App\Support\Site::tagline() : '';
 @endphp
 <span {{ $attributes->merge(['style' => 'display:inline-flex;align-items:center;max-width:100%;min-width:0;gap:' . ($size === 'sm' ? '0.45rem' : '0.65rem') . ';line-height:1.15']) }}>
@@ -32,7 +35,7 @@
     </svg>
     @unless ($markOnly)
         <span style="display:flex;flex-direction:column;min-width:0">
-            <span style="font-weight:700;font-size:{{ $nameSize }};letter-spacing:-0.01em;color:{{ $dark ? '#fff' : '#1c1917' }};white-space:nowrap">{{ $name }}</span>
+            <span class="site-logo-name" style="font-weight:700;font-size:{{ $nameSize }};letter-spacing:-0.01em;color:{{ $dark ? '#fff' : '#1c1917' }};white-space:nowrap">@if ($rest !== ''){{ $short }}<span class="site-logo-rest">{{ $rest }}</span>@else{{ $name }}@endif</span>
             @if ($line !== '')
                 <span class="site-logo-tagline" style="font-weight:400;font-size:{{ $size === 'lg' ? '0.9rem' : '0.72rem' }};margin-top:0.15rem;color:{{ $dark ? '#a8a29e' : '#78716c' }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ $line }}</span>
             @endif

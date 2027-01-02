@@ -5,12 +5,18 @@
 --}}
 @props(['default' => 'grid', 'key' => 'books', 'toggle' => true])
 
-@php $storageKey = 'booksView.' . $key; @endphp
+@php
+    $storageKey = 'booksView.' . $key;
+    // أعمدة العرض الافتراضي في HTML نفسه، وAlpine يبدّلها بعده: لو انتظرته لظهر أول كتاب بعرض الصفحة
+    // ثم انكمش إلى ربعها (CLS 0.4). والصيغة كائن لا نص، لأن النص لا يزيل الأصناف المكتوبة في class
+    $columns = 'sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 sm:auto-rows-fr';
+    $gridClass = 'grid gap-4 grid-cols-1' . ($default === 'list' ? '' : ' ' . $columns);
+@endphp
 
 @if (! $toggle)
     {{-- عرض ثابت بلا زر تبديل (مثل الكتب المثبتة: شبكة دائمًا) --}}
     <div x-data="{ view: @js($default) }" {{ $attributes }}>
-        <div class="grid gap-4" :class="view === 'list' ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 sm:auto-rows-fr'">
+        <div class="{{ $gridClass }}" :class="{ '{{ $columns }}': view !== 'list' }">
             {{ $slot }}
         </div>
     </div>
@@ -33,8 +39,7 @@
         </div>
     </div>
 
-    <div class="grid gap-4"
-         :class="view === 'list' ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 sm:auto-rows-fr'">
+    <div class="{{ $gridClass }}" :class="{ '{{ $columns }}': view !== 'list' }">
         {{ $slot }}
     </div>
 </div>

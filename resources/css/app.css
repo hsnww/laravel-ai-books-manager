@@ -17,7 +17,21 @@ html { overflow-x: hidden; }
 
 /* رأس الموقع على الجوال: الشعار النصي لا يتسع بجانب الأيقونات (ويتكرر في أول الصفحة والتذييل) */
 @media (max-width: 639px) {
-    .site-header .site-logo-tagline { display: none; }
+    .site-header .site-logo-tagline,
+    .site-header .site-logo-rest { display: none; }
+
+    /* الاسم لا يخرج فوق الأيقونات مهما طال أو زاد عددها: ما لا يتسع من كلماته ينزل سطرًا ثانيًا مخفيًا */
+    .site-header .site-logo-name {
+        white-space: normal !important;
+        line-height: 1.8;
+        height: 1.8em;
+        overflow: hidden;
+    }
+}
+
+/* أضيق الشاشات: العلامة وحدها (الاسم في aria-label الرابط) */
+@media (max-width: 339px) {
+    .site-header .site-logo-name { display: none; }
 }
 
 /* شريط يمرّر أفقيًا دون شريط تمرير ظاهر */

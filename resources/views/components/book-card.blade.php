@@ -1,4 +1,6 @@
 @props(['card', 'eager' => false])
+{{-- العرض الافتراضي للقسم (من books-grid): تُكتب أصنافه في HTML فلا تقفز البطاقة حين يعمل Alpine --}}
+@aware(['default' => 'grid'])
 
 {{-- eager: من أول البطاقات الظاهرة دون تمرير، فيُطلب غلافها فورًا (ليس lazy)، وأول بطاقتين بأولوية عالية --}}
 
@@ -6,6 +8,14 @@
     $book = $card->book;
     $info = $card->info;
     $title = $info?->title ?: $book->book_identify;
+
+    $list = $default === 'list';
+    // [في الصفوف، في الشبكة]: لا صنف مشترك بينهما، وإلا أزاله Alpine مع العرض الآخر
+    $layout = ['flex-row items-start gap-4', 'flex-col'];
+    $stackSize = ['w-20 sm:w-24 me-2 mt-2', 'w-full max-w-[14rem] mx-auto sm:max-w-none mb-4 mt-3 pe-3'];
+    $coverSize = ['w-20 sm:w-24', 'w-full max-w-[14rem] mx-auto sm:max-w-none mb-4'];
+    $initial = fn (array $classes) => $classes[$list ? 0 : 1];
+    $toggle = fn (array $classes) => "{ '{$classes[0]}': \$data.view === 'list', '{$classes[1]}': \$data.view !== 'list' }";
 @endphp
 
 {{--
@@ -14,8 +24,8 @@
     - صفوف: صف أفقي، الغلاف صغير بجانب البيانات.
     البطاقة كلها قابلة للنقر عبر رابط العنوان الممتد (after:inset-0)، وأزرار الإدارة فوقه (relative z-10).
 --}}
-<div {{ $attributes->class('group relative flex bg-white dark:bg-gray-800 rounded-2xl ring-1 ring-stone-200 dark:ring-gray-700 hover:ring-blue-300 hover:shadow-md transition') }}
-     :class="$data.view === 'list' ? 'flex-row items-start gap-4 p-4' : 'flex-col p-4'">
+<div {{ $attributes->class($initial($layout) . ' p-4 group relative flex bg-white dark:bg-gray-800 rounded-2xl ring-1 ring-stone-200 dark:ring-gray-700 hover:ring-blue-300 hover:shadow-md transition') }}
+     :class="{!! $toggle($layout) !!}">
 
     @php
         $volumes = (int) ($card->volumes ?? 1);
@@ -23,7 +33,7 @@
     @endphp
     @if ($card->cover && $volumes > 1)
         {{-- كتاب من عدة أجزاء: غلاف الجزء الأول في الأمام، وأغلفة الأجزاء التالية خلفه متراكبة --}}
-        <div class="relative shrink-0" x-bind:class="$data.view === 'list' ? 'w-20 sm:w-24 me-2 mt-2' : 'w-full max-w-[14rem] mx-auto sm:max-w-none mb-4 mt-3 pe-3'">
+        <div class="relative shrink-0 {{ $initial($stackSize) }}" :class="{!! $toggle($stackSize) !!}">
             @foreach ([1, 0] as $layer)
                 @php $behind = $stack[$layer] ?? $card->cover; @endphp
                 @if ($layer === 1 && $volumes < 3)
@@ -38,9 +48,9 @@
                           :loading="$eager ? 'eager' : 'lazy'" :fetchpriority="$eager === 'high' ? 'high' : null" />
         </div>
     @elseif ($card->cover)
-        <x-book-cover :cover="$card->cover" class="rounded-lg shadow-sm group-hover:shadow-md transition"
+        <x-book-cover :cover="$card->cover" :class="$initial($coverSize) . ' rounded-lg shadow-sm group-hover:shadow-md transition'"
                       :loading="$eager ? 'eager' : 'lazy'" :fetchpriority="$eager === 'high' ? 'high' : null"
-                      x-bind:class="$data.view === 'list' ? 'w-20 sm:w-24' : 'w-full max-w-[14rem] mx-auto sm:max-w-none mb-4'" />
+                      :x-bind:class="$toggle($coverSize)" />
     @endif
 
     <div class="flex-1 min-w-0 flex flex-col">
@@ -111,13 +121,13 @@
             {{-- النبذة: في عرض الصفوف دائمًا (المساحة الأفقية تسمح)، وفي الشبكة لمن لا غلاف له --}}
             @if ($info?->book_summary)
                 <p class="mt-2 text-sm text-stone-600 dark:text-gray-300 leading-relaxed line-clamp-2"
-                   @if ($card->cover) x-show="$data.view === 'list'" x-cloak @endif>{{ \Illuminate\Support\Str::limit(strip_tags($info->book_summary), 220) }}</p>
+                   @if ($card->cover) x-show="$data.view === 'list'" @unless ($list) x-cloak @endunless @endif>{{ \Illuminate\Support\Str::limit(strip_tags($info->book_summary), 220) }}</p>
             @endif
         </div>
 
         @if ($card->ready)
-            <dl class="mt-3 pt-3 border-t border-stone-100 dark:border-gray-700 grid grid-cols-3 gap-2 text-center"
-                :class="$data.view === 'list' ? 'sm:max-w-xs' : ''">
+            <dl class="mt-3 pt-3 border-t border-stone-100 dark:border-gray-700 grid grid-cols-3 gap-2 text-center {{ $list ? 'sm:max-w-xs' : '' }}"
+                :class="{ 'sm:max-w-xs': $data.view === 'list' }">
                 @foreach ([
                     [__('Chapters'), $card->chapters],
                     [__('Languages'), $card->languages],
